@@ -3,7 +3,7 @@
   "productName": "AB LIVE DHCP",
   "version": "1.0.0",
   "description": "AB LIVE DHCP — MAC-to-IP reservations for the studio VLANs, on dhcp.ablive.tech",
-  "scripts": { "test": "node test/run.js", "start": "npx --yes http-server public -p 8080 -c-1" },
+  "scripts": { "test": "node test/run.js && node test/sync-plan.js", "start": "npx --yes http-server public -p 8080 -c-1" },
   "engines": { "node": ">=18" },
   "license": "UNLICENSED",
   "private": true

@@ -1,0 +1,15 @@
+# AB LIVE DHCP sync — Docker. Put this file and your .env in one folder, then:  docker compose up -d
+# It builds straight from GitHub, so there's nothing else to download. Update with:  docker compose up -d --build
+services:
+  ablive-dhcp-sync:
+    build:
+      context: https://github.com/TheTex141/AB-Live-DHCP.git#main
+      dockerfile: sync/Dockerfile
+    container_name: ablive-dhcp-sync
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./state:/data
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }

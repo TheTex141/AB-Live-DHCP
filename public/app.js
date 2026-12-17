@@ -59,6 +59,7 @@
       remove: (path) => F.Db.remove(R(path)),
       async setGuest(hash) { await F.Db.update(R('/'), { 'dhcp_secret/guest': hash, 'dhcp_meta/guestSetAt': Date.now() }); },
       async setHead(hash) { await F.Db.update(R('/'), { 'dhcp_secret/head': hash, [`dhcp_sessions/${uid()}/head`]: hash }); },
+      async setSyncKey(hash) { await F.Db.update(R('/'), { 'dhcp_secret/sync': hash, 'dhcp_sync/keySetAt': Date.now() }); },
     };
   }
 
@@ -76,6 +77,7 @@
     };
     const sess = () => S.session || {};
     const role = () => (S.secret && sess().head && sess().head === S.secret.head ? 'head' : S.secret && S.secret.guest && sess().guest === S.secret.guest ? 'guest' : null);
+    const headOnly = (p) => p.startsWith('dhcp_vlans') || p.startsWith('dhcp_sync');
     const need = (r) => { const me = role(); if (!me || (r === 'head' && me !== 'head')) throw Object.assign(new Error('permission_denied'), { code: 'PERMISSION_DENIED' }); };
     addEventListener('storage', (e) => { if (e.key === KEY) { load(); watchers.forEach((w) => w.fire()); } });
     return {
@@ -97,11 +99,12 @@
         return () => { watchers = watchers.filter((x) => x !== w); };
       },
       key: () => 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
-      async set(path, val) { need(path.startsWith('dhcp_vlans') ? 'head' : 'guest'); put(path, val); save(); },
-      async update(obj) { for (const p of Object.keys(obj)) need(p.startsWith('dhcp_vlans') ? 'head' : 'guest'); for (const [p, v] of Object.entries(obj)) put(p, v); save(); },
-      async remove(path) { need(path.startsWith('dhcp_vlans') ? 'head' : 'guest'); put(path, null); save(); },
+      async set(path, val) { need(headOnly(path) ? 'head' : 'guest'); put(path, val); save(); },
+      async update(obj) { for (const p of Object.keys(obj)) need(headOnly(p) ? 'head' : 'guest'); for (const [p, v] of Object.entries(obj)) put(p, v); save(); },
+      async remove(path) { need(headOnly(path) ? 'head' : 'guest'); put(path, null); save(); },
       async setGuest(hash) { need('head'); S.secret.guest = hash; put('dhcp_meta/guestSetAt', Date.now()); save(); },
       async setHead(hash) { need('head'); S.secret.head = hash; S.session.head = hash; save(); },
+      async setSyncKey(hash) { need('head'); S.secret.sync = hash; put('dhcp_sync/keySetAt', Date.now()); save(); },
     };
   }
 
@@ -109,6 +112,7 @@
 
   /* ======================================================================== state */
   let role = null, vlans = {}, res = {}, meta = {}, unsubs = [];
+  let syncCfg = {}, syncStatus = null;
   const filt = { q: '', vlan: '', status: '' };
 
   /* ======================================================================== gate */
@@ -171,12 +175,17 @@
     $('#acct').hidden = false;
     $('#acct-role').textContent = ROLE_NAMES[r];
     $$('[data-head]').forEach((el) => { el.hidden = r !== 'head'; });
-    if (r !== 'head' && ['vlans', 'settings'].includes(currentTab)) showTab('res');
+    if (r !== 'head' && ['vlans', 'settings', 'sync'].includes(currentTab)) showTab('res');
     disconnect();
     const lost = () => { if (!role) return; disconnect(); role = null; $('#acct').hidden = true; closeDialogs(); gate('signin', 'The password has changed, or you were signed out. Enter the password again.'); };
     unsubs.push(B.watch('dhcp_vlans', (v) => { vlans = v || {}; renderAll(); }, lost));
     unsubs.push(B.watch('dhcp_res', (v) => { res = v || {}; renderAll(); }, lost));
-    if (r === 'head') unsubs.push(B.watch('dhcp_meta/guestSetAt', (v) => { meta.guestSetAt = v; renderSettings(); }, () => {}));
+    unsubs.push(B.watch('dhcp_sync/config', (v) => { syncCfg = v || {}; renderAll(); }, () => {}));
+    unsubs.push(B.watch('dhcp_sync/status', (v) => { syncStatus = v; renderAll(); }, () => {}));
+    if (r === 'head') {
+      unsubs.push(B.watch('dhcp_meta/guestSetAt', (v) => { meta.guestSetAt = v; renderSettings(); }, () => {}));
+      unsubs.push(B.watch('dhcp_sync/keySetAt', (v) => { meta.syncKeySetAt = v; renderSync(); }, () => {}));
+    }
   }
   function disconnect() { unsubs.forEach((u) => { try { u(); } catch { /* ignore */ } }); unsubs = []; }
   async function signOut() { disconnect(); role = null; await B.signOut(); $('#acct').hidden = true; closeDialogs(); gate('signin'); }
@@ -196,7 +205,59 @@
   const resList = () => D.list(res).sort(D.byVlanThenIp(vlans));
   const problemsOf = (r) => D.reservationProblems(r, vlans, res, r.id);
 
-  function renderAll() { fillVlanSelects(); renderCards(); renderTable(); renderUnifi(); renderVlanTable(); renderSettings(); }
+  function renderAll() { fillVlanSelects(); renderCards(); renderTable(); renderUnifi(); renderVlanTable(); renderSettings(); renderSync(); }
+
+  /* ---------- sync state */
+  const SYNC_STALE = 2 * 60 * 1000; // the sync box checks in every 30 s; 2 minutes of silence = offline
+  function syncState() {
+    const on = !!syncCfg.enabled, seen = syncStatus && syncStatus.lastSeen;
+    const online = !!seen && Date.now() - seen < SYNC_STALE;
+    if (!seen) return { on, online, cls: on ? 'bad' : '', text: 'Sync box not connected' };
+    if (!online) return { on, online, cls: 'bad', text: 'Sync box offline' };
+    if (syncStatus.udmOk === false) return { on, online, cls: 'bad', text: "Can't reach the Dream Machine" };
+    if (!on) return { on, online, cls: 'warn', text: 'Sync paused' };
+    return { on, online, cls: 'ok', text: 'Syncing to UniFi' };
+  }
+  const ago = (t) => { if (!t) return 'never'; const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : new Date(t).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }); };
+  setInterval(() => { if (role) { renderSync(); } }, 15000);
+  function renderHeaderSync() {
+    const st = syncState(), pill = $('#st-sync');
+    pill.hidden = !role || (!syncStatus && !syncCfg.enabled);
+    pill.className = 'pill ' + st.cls; pill.textContent = st.text;
+  }
+  /** Status chip for one reservation, from what the sync box last reported. */
+  function statusChip(r) {
+    const s = r.sync || {};
+    if (r.status === 'applied') return `<span class="st applied" data-toggle title="${syncCfg.enabled ? 'On the Dream Machine' : 'Click to change'}">Applied</span>`;
+    if (syncCfg.enabled && s.state === 'waiting') return `<span class="st waiting" title="${esc(s.message || '')}">Waiting</span><span class="syncnote">${esc(s.message || '')}</span>`;
+    if (syncCfg.enabled && s.state === 'error') return `<span class="st error" title="${esc(s.message || '')}">Error</span><span class="syncnote error">${esc(s.message || '')}</span>`;
+    return `<span class="st" data-toggle title="${syncCfg.enabled ? 'Waiting for the sync box' : 'Click to change'}">${syncCfg.enabled ? 'Syncing…' : 'Planned'}</span>`;
+  }
+  function renderSync() {
+    renderHeaderSync();
+    const auto = !!syncCfg.enabled;
+    $('#unifi-manual').hidden = auto;
+    $('#unifi-lead').innerHTML = auto
+      ? 'Sync is <b>on</b>: the sync box adds every reservation to the Dream Machine automatically and marks it <b>Applied</b>. Nothing to do by hand. This list shows where each one is up to.'
+      : 'Reservations marked <b>Planned</b> still need adding on the Dream Machine. Add each one, then tick it off here so it shows as <b>Applied</b>. (Once the Head Admin switches on <b>UniFi sync</b>, this happens automatically.)';
+    if (role !== 'head') return;
+    const st = syncState(), s = syncStatus || {};
+    $('#sy-pill').className = 'pill ' + st.cls; $('#sy-pill').textContent = st.text;
+    const all = D.list(res), applied = all.filter((r) => r.status === 'applied').length;
+    const waiting = all.filter((r) => r.status !== 'applied' && r.sync && r.sync.state === 'waiting').length;
+    const errs = all.filter((r) => r.status !== 'applied' && r.sync && r.sync.state === 'error').length;
+    $('#sy-status').innerHTML = [
+      ['Sync box', s.lastSeen ? `Last seen ${ago(s.lastSeen)}` : 'Not connected yet'],
+      ['Dream Machine', s.udmOk == null ? '—' : s.udmOk ? `Connected${s.udmVersion ? ' · Network ' + esc(s.udmVersion) : ''}` : esc(s.udmError || 'Not reachable')],
+      ['Last sync', s.lastSync ? ago(s.lastSync) : '—'],
+      ['Reservations', `${applied} applied${waiting ? ` · ${waiting} waiting` : ''}${errs ? ` · ${errs} with errors` : ''} · ${all.length} total`],
+      ['Sync box version', esc(s.version || '—')],
+      ['Last message', esc(s.message || '—')],
+    ].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
+    $('#sy-enabled').checked = !!syncCfg.enabled;
+    $('#sy-enabled-label').textContent = syncCfg.enabled ? 'On: reservations are copied to the Dream Machine automatically' : "Off: the sync box doesn't change anything on the Dream Machine";
+    $('#sy-key-state').textContent = meta.syncKeySetAt ? `Current key made ${new Date(meta.syncKeySetAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.` : 'No sync key yet. Make one to connect the sync box.';
+  }
 
   function fillVlanSelects() {
     const opts = vlanList().map(([k, v]) => `<option value="${esc(k)}">${esc(v.name)} (VLAN ${esc(v.vlanId)})</option>`).join('');
@@ -236,7 +297,7 @@
         <td class="mono"><span class="copy" data-copy="${esc(r.ip)}">${esc(r.ip)}</span></td>
         <td class="mono fq-cell"><span class="copy" data-copy="${esc(D.fqdn(r.host, v))}">${esc(D.fqdn(r.host, v))}</span></td>
         <td class="hide-sm">${esc(r.port || '')}</td>
-        <td><span class="st${r.status === 'applied' ? ' applied' : ''}" data-toggle title="Click to change">${r.status === 'applied' ? 'Applied' : 'Planned'}</span></td>
+        <td>${statusChip(r)}</td>
         <td class="act"><button class="small" data-edit>Edit</button></td></tr>`;
     }).join('')}</tbody></table>`;
   }
@@ -246,9 +307,9 @@
     const todo = all.filter((r) => r.status !== 'applied').length;
     if (!all.length) { $('#unifi-list').innerHTML = '<div class="empty">No reservations yet.</div>'; return; }
     $('#unifi-list').innerHTML = `<div class="row between"><h3>${todo ? `${todo} to add in UniFi` : 'Everything is applied'}</h3><span class="dim">${all.length - todo} applied</span></div>
-      <div class="ap ap-h"><span></span><span>Device</span><span>MAC</span><span>Fixed IP</span><span>Local DNS record</span></div>
+      <div class="ap ap-h"><span>${syncCfg.enabled ? 'Status' : ''}</span><span>Device</span><span>MAC</span><span>Fixed IP</span><span>Local DNS record</span></div>
       ${all.map((r) => { const v = vlans[r.vlan] || {}; return `<div class="ap${r.status === 'applied' ? ' done' : ''}" data-id="${esc(r.id)}">
-        <input type="checkbox" data-apply ${r.status === 'applied' ? 'checked' : ''} title="Applied in UniFi">
+        <span>${syncCfg.enabled ? statusChip(r) : `<input type="checkbox" data-apply ${r.status === 'applied' ? 'checked' : ''} title="Applied in UniFi">`}</span>
         <span>${vtag(r.vlan)}<br><b>${esc(r.name)}</b></span>
         <span class="mono copy" data-copy="${esc(r.mac)}">${esc(r.mac)}</span>
         <span class="mono copy" data-copy="${esc(r.ip)}">${esc(r.ip)}</span>
@@ -303,6 +364,7 @@
     f.applied.checked = !!(r && r.status === 'applied');
     $('#ed-title').textContent = r ? `Edit ${r.name}` : 'Add reservation';
     $('#ed-del').hidden = !r;
+    $('#ed-applied-row').hidden = !!syncCfg.enabled;
     edShowProblems({}); edRefresh();
     $('#ed').hidden = false;
     setTimeout(() => (r ? f.mac : f.name).focus(), 30);
@@ -315,6 +377,13 @@
     if (Object.keys(p).length) { const first = ['name', 'mac', 'vlan', 'ip', 'host', 'port', 'notes'].find((k) => p[k]); if (first) ef().elements[first].focus(); return; }
     const id = edId || B.key();
     const rec = { ...D.clean(v), updatedAt: Date.now(), updatedBy: ROLE_NAMES[role] };
+    const prev = edId ? res[edId] : null;
+    if (syncCfg.enabled) {
+      // with sync on, the sync box decides "Applied": a change to anything UniFi holds sends it back to be re-synced
+      const same = prev && ['name', 'mac', 'vlan', 'ip', 'host'].every((k) => String(prev[k]) === String(rec[k]));
+      rec.status = same ? (prev.status || 'planned') : 'planned';
+      if (same && prev.sync) rec.sync = prev.sync;
+    }
     if (!edId) rec.createdAt = rec.updatedAt; else if (res[edId] && res[edId].createdAt) rec.createdAt = res[edId].createdAt;
     $('#ed-save').disabled = true;
     try { await B.set(`dhcp_res/${id}`, rec); $('#ed').hidden = true; toast(edId ? 'Saved' : `Reserved ${rec.ip} for ${rec.name}`); }
@@ -434,7 +503,7 @@
     const cp = e.target.closest('[data-copy]'); if (cp) return copy(cp.dataset.copy);
     const row = e.target.closest('tr[data-id]');
     if (row && e.target.closest('[data-edit]')) return openEditor(row.dataset.id);
-    if (row && e.target.closest('[data-toggle]')) return toggleApplied(row.dataset.id, res[row.dataset.id].status !== 'applied');
+    if (row && e.target.closest('[data-toggle]')) { if (syncCfg.enabled) return toast('UniFi sync is on, so the sync box sets this'); return toggleApplied(row.dataset.id, res[row.dataset.id].status !== 'applied'); }
     const vr = e.target.closest('tr[data-vlan]');
     if (vr && e.target.closest('[data-vedit]')) return openVlan(vr.dataset.vlan);
     if (e.target.id === 'i-go') return commitImport();
@@ -468,6 +537,22 @@
   $('#ved-close').addEventListener('click', () => { $('#ved').hidden = true; });
   $('#ved-cancel').addEventListener('click', () => { $('#ved').hidden = true; });
   $('#ved-del').addEventListener('click', deleteVlan);
+
+  // UniFi sync
+  $('#sy-enabled').addEventListener('change', async (e) => {
+    const on = e.target.checked;
+    if (on && !confirm('Switch on UniFi sync?\n\nThe sync box will start adding every reservation to the Dream Machine as a fixed IP with a local DNS record, and keep them in step with this site.')) { e.target.checked = false; return; }
+    try { await B.set('dhcp_sync/config', { enabled: on, changedAt: Date.now() }); toast(on ? 'UniFi sync is on' : 'UniFi sync is paused'); }
+    catch (err) { console.error(err); e.target.checked = !on; toast('Could not change it'); }
+  });
+  $('#sy-key-new').addEventListener('click', async () => {
+    if (meta.syncKeySetAt && !confirm('Make a new sync key? The sync box stops syncing until you give it the new key.')) return;
+    const bytes = crypto.getRandomValues(new Uint8Array(24));
+    const key = 'abdhcp_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    try { await B.setSyncKey(await D.hashPassword(key)); $('#sy-key').value = key; $('#sy-key-out').hidden = false; $('#sy-key').select(); }
+    catch (err) { console.error(err); toast('Could not make a key'); }
+  });
+  $('#sy-key-copy').addEventListener('click', () => copy($('#sy-key').value));
 
   // passwords
   $('#gp-save').addEventListener('click', () => setPassword('gp'));

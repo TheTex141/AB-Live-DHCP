@@ -1,3 +1,9 @@
 node_modules/
 .DS_Store
 *.log
+sync/state/
+sync/.env
+test/emulator/node_modules/
+test/emulator/.state*/
+test/emulator/firebase.json
+test/emulator/database.rules.json

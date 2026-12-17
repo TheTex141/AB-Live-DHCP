@@ -21,6 +21,7 @@
   </a>
   <div class="status">
     <span id="st-db" class="pill">Database: —</span>
+    <span id="st-sync" class="pill" hidden>UniFi sync</span>
     <span class="acct" id="acct" hidden>
       <span class="acct-who"><b id="acct-role"></b><span>dhcp.ablive.tech</span></span>
       <button class="small" id="acct-out">Sign out</button>
@@ -33,6 +34,7 @@
     <button data-tab="res" class="on">Reservations</button>
     <button data-tab="unifi">Apply in UniFi</button>
     <button data-tab="io">Import &amp; export</button>
+    <button data-tab="sync" data-head hidden>UniFi sync</button>
     <button data-tab="vlans" data-head hidden>VLANs</button>
     <button data-tab="settings" data-head hidden>Passwords</button>
   </nav>
@@ -57,8 +59,8 @@
     <!-- ================= APPLY IN UNIFI ================= -->
     <section id="tab-unifi" class="tab">
       <h2>Apply in UniFi</h2>
-      <p class="lead">Reservations marked <b>Planned</b> still need adding on the Dream Machine. Add each one, then tick it off here so it shows as <b>Applied</b>.</p>
-      <div class="card">
+      <p class="lead" id="unifi-lead">Reservations marked <b>Planned</b> still need adding on the Dream Machine. Add each one, then tick it off here so it shows as <b>Applied</b>.</p>
+      <div class="card" id="unifi-manual">
         <h3>For each device</h3>
         <ol class="steps">
           <li>Open UniFi → <b>Clients</b> and find the device by its MAC address<span>It has to have connected to the network once before UniFi lists it.</span></li>
@@ -92,6 +94,40 @@
           <button id="i-template">Download a blank template</button>
         </div>
         <div id="i-result"></div>
+      </div>
+    </section>
+
+    <!-- ================= UNIFI SYNC (Head Admin) ================= -->
+    <section id="tab-sync" class="tab">
+      <h2>UniFi sync</h2>
+      <p class="lead">The sync box (a Raspberry Pi or Docker container at the studio) copies every reservation onto the Dream Machine as a fixed IP with a local DNS record, then marks it <b>Applied</b>. If a reservation is removed or changed here, the sync box removes or updates it on the Dream Machine too. It only touches clients it set up itself.</p>
+      <div class="card">
+        <div class="row between"><h3>Status</h3><span id="sy-pill" class="pill">—</span></div>
+        <div id="sy-status" class="sy-grid"></div>
+      </div>
+      <div class="card">
+        <h3>Sync to the Dream Machine</h3>
+        <label class="switch"><input type="checkbox" id="sy-enabled"><span class="sw"></span><span id="sy-enabled-label">Off: the sync box doesn't change anything on the Dream Machine</span></label>
+        <p class="hint">Leave this off until deploy day. When it's on, new and changed reservations reach the Dream Machine within about 30 seconds. Reservations on VLANs that don't exist on the Dream Machine yet wait until they do.</p>
+      </div>
+      <div class="card">
+        <h3>Sync key</h3>
+        <p class="hint" style="margin-top:0" id="sy-key-state"></p>
+        <div class="row"><button id="sy-key-new">Make a new sync key</button></div>
+        <div id="sy-key-out" hidden class="keybox">
+          <p>Copy this key into the sync box's settings (<code>DHCP_SYNC_KEY</code>). It's shown once only and isn't stored anywhere you can read it back.</p>
+          <div class="with-btn"><input id="sy-key" readonly spellcheck="false"><button id="sy-key-copy" class="primary">Copy</button></div>
+          <p class="hint">Making a new key disconnects the sync box until it has the new one.</p>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Setting up the sync box</h3>
+        <ol class="steps">
+          <li>In UniFi, open <b>Settings → Control Plane → Integrations</b> and create an API key called <i>AB LIVE DHCP sync</i><span>Keep it to yourself: it goes straight into the sync box, never into this site.</span></li>
+          <li>Make a sync key above</li>
+          <li>On the Pi or Docker box, follow <code>sync/README.md</code> in the repo<span>One install command, then paste in the UniFi address, the API key and the sync key.</span></li>
+          <li>The status above turns green when the sync box connects. Then switch sync on when you're ready</li>
+        </ol>
       </div>
     </section>
 
@@ -170,7 +206,7 @@
       <label class="f">Hostname<input name="host" spellcheck="false" maxlength="63"><em data-err="host"></em><small class="fq" id="ed-fqdn"></small></label>
       <label class="f"><span>Switch port <span class="opt">(optional)</span></span><input name="port" maxlength="40" placeholder="e.g. Pro Max 48 · port 12"><em data-err="port"></em></label>
       <label class="f span2"><span>Notes <span class="opt">(optional)</span></span><input name="notes" maxlength="300"><em data-err="notes"></em></label>
-      <label class="check span2"><input type="checkbox" name="applied"> Already added in UniFi (Applied)</label>
+      <label class="check span2" id="ed-applied-row"><input type="checkbox" name="applied"> Already added in UniFi (Applied)</label>
     </div>
     <div class="row ed-actions">
       <button class="primary" type="submit" id="ed-save">Save</button>
