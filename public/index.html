@@ -9,8 +9,8 @@
 <link rel="apple-touch-icon" href="assets/app-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,700;1,800&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/brand.css?v=3">
-<link rel="stylesheet" href="app.css?v=3">
+<link rel="stylesheet" href="assets/brand.css?v=4">
+<link rel="stylesheet" href="app.css?v=4">
 </head>
 <body class="locked">
 <header>
@@ -34,6 +34,7 @@
     <button data-tab="res" class="on">Reservations</button>
     <button data-tab="unifi" data-head hidden>Apply in UniFi</button>
     <button data-tab="sync" data-head hidden>UniFi sync</button>
+    <button data-tab="gsheet" data-head hidden>Google Sheet</button>
     <button data-tab="vlans" data-head hidden>VLANs</button>
     <button data-tab="settings" data-head hidden>Passwords</button>
   </nav>
@@ -102,6 +103,42 @@
           <li>On the Pi or Docker box, follow <code>sync/README.md</code> in the repo<span>One install command, then paste in the UniFi address, the API key and the sync key.</span></li>
           <li>The status above turns green when the sync box connects. Then switch sync on when you're ready</li>
         </ol>
+      </div>
+    </section>
+
+    <!-- ================= GOOGLE SHEET (Head Admin) ================= -->
+    <section id="tab-gsheet" class="tab">
+      <h2>Google Sheet</h2>
+      <p class="lead">Keeps a Google Sheet and this site in step, both ways, every minute. Add, edit or delete a row and it becomes a reservation here, with the same checks. Changes here show in the sheet. If both change at once, the newer change wins. Only the Head Admin can see this tab or which sheet it is.</p>
+      <div class="card">
+        <div class="row between"><h3>Status</h3><span id="gs-pill" class="pill">—</span></div>
+        <div id="gs-status" class="sy-grid"></div>
+      </div>
+      <div class="card">
+        <h3>Sheet</h3>
+        <label class="f">Google Sheet link<span class="with-btn"><input id="gs-url" placeholder="https://docs.google.com/spreadsheets/d/…/edit" spellcheck="false"><button class="primary" id="gs-save">Save</button></span><em id="gs-url-err"></em></label>
+        <div class="row" style="margin-top:10px"><a class="btnlike" id="gs-open" target="_blank" rel="noopener" hidden>Open the sheet</a><button class="danger" id="gs-clear" hidden>Stop syncing</button></div>
+        <p class="hint">Only this sheet can sync. If the script is pasted into any other sheet, it refuses to run.</p>
+      </div>
+      <div class="card">
+        <h3>Sheet key</h3>
+        <p class="hint" style="margin-top:0" id="gs-key-state"></p>
+        <div class="row"><button id="gs-key-new">Make a new sheet key</button></div>
+        <div id="gs-key-out" hidden class="keybox">
+          <p>You'll paste this into the sheet in step 3 below. It's shown once only.</p>
+          <div class="with-btn"><input id="gs-key" readonly spellcheck="false"><button id="gs-key-copy" class="primary">Copy</button></div>
+          <p class="hint">Making a new key disconnects the sheet until it's connected again with the new one.</p>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Connecting the sheet (once)</h3>
+        <ol class="steps">
+          <li>Paste the sheet's link above and press <b>Save</b>, then make a sheet key</li>
+          <li>In the sheet: <b>Extensions → Apps Script</b>. Delete what's there, paste in the script, and press <b>Save</b> <button class="small" id="gs-copy-script">Copy the script</button><span>Then close the Apps Script tab and reload the sheet.</span></li>
+          <li>In the sheet, a new <b>AB LIVE DHCP</b> menu appears. Choose <b>Connect to dhcp.ablive.tech…</b> and paste the sheet key<span>Google asks you to allow the script to edit the sheet and connect to the site, the first time only.</span></li>
+          <li>The status above turns green, and a <b>Reservations</b> tab (plus a <b>VLANs</b> list) appears in the sheet</li>
+        </ol>
+        <p class="hint">In the sheet: type a <b>Device name</b>, <b>MAC address</b> and <b>VLAN</b>, and leave IP and Hostname blank to have them filled in. Grey columns are filled in automatically. Problems show in the <b>Problem</b> column. Delete a row to delete the reservation.</p>
       </div>
     </section>
 
@@ -241,8 +278,8 @@
 </div>
 
 <div id="toast"></div>
-<script src="config.js?v=3"></script>
-<script src="dhcp-core.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="config.js?v=4"></script>
+<script src="dhcp-core.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

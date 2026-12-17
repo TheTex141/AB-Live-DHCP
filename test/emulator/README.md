@@ -9,4 +9,5 @@ cp ../../database.rules.json .
 echo '{ "database": [ { "instance": "demo-dhcp", "rules": "database.rules.json" } ], "emulators": { "database": { "port": 9000, "host": "127.0.0.1" }, "auth": { "port": 9099, "host": "127.0.0.1" }, "singleProjectMode": true } }' > firebase.json
 npx firebase emulators:exec --project demo-dhcp --only database,auth "node rules-test.mjs"
 npx firebase emulators:exec --project demo-dhcp --only database,auth "node sync-e2e.mjs"
+npx firebase emulators:exec --project demo-dhcp --only database,auth "node gsheet-e2e.mjs"   # the real Code.gs, with Google services mocked
 ```

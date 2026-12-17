@@ -60,6 +60,7 @@
       async setGuest(hash) { await F.Db.update(R('/'), { 'dhcp_secret/guest': hash, 'dhcp_meta/guestSetAt': Date.now() }); },
       async setHead(hash) { await F.Db.update(R('/'), { 'dhcp_secret/head': hash, [`dhcp_sessions/${uid()}/head`]: hash }); },
       async setSyncKey(hash) { await F.Db.update(R('/'), { 'dhcp_secret/sync': hash, 'dhcp_sync/keySetAt': Date.now() }); },
+      async setSheetKey(hash) { await F.Db.update(R('/'), { 'dhcp_secret/sheet': hash, 'dhcp_gsheet/keySetAt': Date.now() }); },
     };
   }
 
@@ -77,7 +78,7 @@
     };
     const sess = () => S.session || {};
     const role = () => (S.secret && sess().head && sess().head === S.secret.head ? 'head' : S.secret && S.secret.guest && sess().guest === S.secret.guest ? 'guest' : null);
-    const headOnly = (p) => p.startsWith('dhcp_vlans') || p.startsWith('dhcp_sync');
+    const headOnly = (p) => p.startsWith('dhcp_vlans') || p.startsWith('dhcp_sync') || p.startsWith('dhcp_gsheet');
     const need = (r) => { const me = role(); if (!me || (r === 'head' && me !== 'head')) throw Object.assign(new Error('permission_denied'), { code: 'PERMISSION_DENIED' }); };
     addEventListener('storage', (e) => { if (e.key === KEY) { load(); watchers.forEach((w) => w.fire()); } });
     return {
@@ -105,6 +106,7 @@
       async setGuest(hash) { need('head'); S.secret.guest = hash; put('dhcp_meta/guestSetAt', Date.now()); save(); },
       async setHead(hash) { need('head'); S.secret.head = hash; S.session.head = hash; save(); },
       async setSyncKey(hash) { need('head'); S.secret.sync = hash; put('dhcp_sync/keySetAt', Date.now()); save(); },
+      async setSheetKey(hash) { need('head'); S.secret.sheet = hash; put('dhcp_gsheet/keySetAt', Date.now()); save(); },
     };
   }
 
@@ -113,6 +115,7 @@
   /* ======================================================================== state */
   let role = null, vlans = {}, res = {}, meta = {}, unsubs = [];
   let syncCfg = {}, syncStatus = null;
+  let gsCfg = null, gsStatus = null; // Head Admin only
   const filt = { q: '', vlan: '', status: '' };
 
   /* ======================================================================== gate */
@@ -186,6 +189,9 @@
     if (r === 'head') {
       unsubs.push(B.watch('dhcp_meta/guestSetAt', (v) => { meta.guestSetAt = v; renderSettings(); }, () => {}));
       unsubs.push(B.watch('dhcp_sync/keySetAt', (v) => { meta.syncKeySetAt = v; renderSync(); }, () => {}));
+      unsubs.push(B.watch('dhcp_gsheet/config', (v) => { gsCfg = v; renderSheet(true); }, () => {}));
+      unsubs.push(B.watch('dhcp_gsheet/status', (v) => { gsStatus = v; renderSheet(); }, () => {}));
+      unsubs.push(B.watch('dhcp_gsheet/keySetAt', (v) => { meta.sheetKeySetAt = v; renderSheet(); }, () => {}));
     }
   }
   function disconnect() { unsubs.forEach((u) => { try { u(); } catch { /* ignore */ } }); unsubs = []; }
@@ -220,7 +226,34 @@
     return { on, online, cls: 'ok', text: 'Syncing to UniFi' };
   }
   const ago = (t) => { if (!t) return 'never'; const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : new Date(t).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }); };
-  setInterval(() => { if (role) { renderSync(); } }, 15000);
+  setInterval(() => { if (role) { renderSync(); renderSheet(); } }, 15000);
+
+  /* ---------- Google Sheet (Head Admin) */
+  const sheetIdOf = (url) => { const m = /\/spreadsheets\/d\/([A-Za-z0-9_-]{20,100})/.exec(String(url || '')); return m ? m[1] : null; };
+  function renderSheet(fillUrl) {
+    if (role !== 'head') return;
+    const s = gsStatus || {}, has = !!(gsCfg && gsCfg.spreadsheetId);
+    const seen = s.lastSeen && Date.now() - s.lastSeen < 3 * 60 * 1000;
+    const matches = has && s.spreadsheetId === gsCfg.spreadsheetId;
+    let cls = '', text = 'No sheet set';
+    if (has && !s.lastSeen) text = 'Waiting for the sheet to connect';
+    else if (has && !matches) { cls = 'warn'; text = 'Waiting for the sheet to connect'; }
+    else if (has && !seen) { cls = 'bad'; text = 'Sheet not syncing'; }
+    else if (has && s.ok === false) { cls = 'bad'; text = 'Sheet sync problem'; }
+    else if (has) { cls = 'ok'; text = 'Syncing with the sheet'; }
+    $('#gs-pill').className = 'pill ' + cls; $('#gs-pill').textContent = text;
+    $('#gs-status').innerHTML = [
+      ['Sheet', has && matches && s.spreadsheetName ? esc(s.spreadsheetName) : has ? 'Set: not connected yet' : '—'],
+      ['Last sync', has && matches && s.lastSeen ? ago(s.lastSeen) : '—'],
+      ['Rows', has && matches && s.rows != null ? `${s.rows}${s.problems ? ` · ${s.problems} with problems` : ''}` : '—'],
+      ['Last change from the sheet', has && matches && s.lastChange ? ago(s.lastChange) : '—'],
+      ['Last message', has && matches ? esc(s.message || '—') : '—'],
+    ].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
+    if (fillUrl || !$('#gs-url').value) $('#gs-url').value = has ? gsCfg.url : '';
+    $('#gs-open').hidden = !has; if (has) $('#gs-open').href = gsCfg.url;
+    $('#gs-clear').hidden = !has;
+    $('#gs-key-state').textContent = meta.sheetKeySetAt ? `Current key made ${new Date(meta.sheetKeySetAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.` : 'No sheet key yet.';
+  }
   function renderHeaderSync() {
     const st = syncState(), pill = $('#st-sync');
     pill.hidden = !role || (!syncStatus && !syncCfg.enabled);
@@ -559,6 +592,31 @@
     catch (err) { console.error(err); toast('Could not make a key'); }
   });
   $('#sy-key-copy').addEventListener('click', () => copy($('#sy-key').value));
+
+  // Google Sheet (Head Admin)
+  $('#gs-save').addEventListener('click', async () => {
+    const url = $('#gs-url').value.trim(), id = sheetIdOf(url);
+    $('#gs-url-err').textContent = id ? '' : 'That isn\'t a Google Sheets link. Copy it from the sheet\'s address bar.';
+    if (!id) return;
+    if (gsCfg && gsCfg.spreadsheetId && gsCfg.spreadsheetId !== id && !confirm('Switch to this sheet? The old sheet stops syncing (its rows stay as they are).')) return;
+    try { await B.set('dhcp_gsheet/config', { url: `https://docs.google.com/spreadsheets/d/${id}/edit`, spreadsheetId: id, setAt: Date.now() }); toast('Sheet saved'); }
+    catch (err) { console.error(err); toast('Could not save'); }
+  });
+  $('#gs-clear').addEventListener('click', async () => {
+    if (!confirm('Stop syncing with the Google Sheet? Its rows stay as they are; reservations here are not changed.')) return;
+    try { await B.remove('dhcp_gsheet/config'); $('#gs-url').value = ''; toast('Sheet sync stopped'); } catch (err) { console.error(err); toast('Could not change it'); }
+  });
+  $('#gs-key-new').addEventListener('click', async () => {
+    if (meta.sheetKeySetAt && !confirm('Make a new sheet key? The sheet stops syncing until it\'s connected again with the new key.')) return;
+    const key = 'absheet_' + Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
+    try { await B.setSheetKey(await D.hashPassword(key)); $('#gs-key').value = key; $('#gs-key-out').hidden = false; $('#gs-key').select(); }
+    catch (err) { console.error(err); toast('Could not make a key'); }
+  });
+  $('#gs-key-copy').addEventListener('click', () => copy($('#gs-key').value));
+  $('#gs-copy-script').addEventListener('click', async () => {
+    try { const code = await (await fetch('gsheet/Code.gs', { cache: 'no-store' })).text(); await navigator.clipboard.writeText(code); toast('Script copied. Paste it into Extensions → Apps Script'); }
+    catch (err) { console.error(err); window.open('gsheet/Code.gs', '_blank'); toast('Opened the script: select all and copy it'); }
+  });
 
   // passwords
   $('#gp-save').addEventListener('click', () => setPassword('gp'));

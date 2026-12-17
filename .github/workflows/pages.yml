@@ -19,6 +19,7 @@ jobs:
         with: { node-version: 22 }
       - run: node test/run.js
       - run: node test/sync-plan.js
+      - run: node test/gsheet-merge.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with: { path: public }

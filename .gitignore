@@ -7,3 +7,4 @@ test/emulator/node_modules/
 test/emulator/.state*/
 test/emulator/firebase.json
 test/emulator/database.rules.json
+test/emulator/node_modules
