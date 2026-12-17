@@ -131,7 +131,8 @@
       if (!rg) p.ip = 'This VLAN\'s settings need fixing first (VLANs tab)';
       else if (!inSubnet(ipn, rg.net)) p.ip = `Must be inside ${vlan.subnet}`;
       else if (ipn === rg.gw) p.ip = 'That\'s the gateway address';
-      else if (ipn < rg.from || ipn > rg.to) p.ip = `Must be in the reserved range ${vlan.reservedFrom} – ${vlan.reservedTo} (the rest is handed out automatically)`;
+      // an address brought in from UniFi keeps working where it is, even outside the reserved range
+      else if ((ipn < rg.from || ipn > rg.to) && !(r.fromUnifi && r.fromUnifi === r.ip)) p.ip = `Must be in the reserved range ${vlan.reservedFrom} – ${vlan.reservedTo} (the rest is handed out automatically)`;
     }
     const others = list(reservations).filter((o) => o.id !== exceptId);
     const mac = normalizeMac(r.mac);
@@ -153,6 +154,8 @@
       port: String(r.port || '').trim(),
       notes: String(r.notes || '').trim(),
       status: r.status === 'applied' ? 'applied' : 'planned',
+      // set when the sync box brought this in from a reservation already on the Dream Machine
+      ...(r.fromUnifi ? { fromUnifi: String(r.fromUnifi) } : {}),
     };
   }
 

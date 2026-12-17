@@ -30,12 +30,16 @@ await update(R('/'), {
   'dhcp_res/r3': { name: 'Clash NAS', mac: 'aa:bb:cc:dd:ee:03', vlan: 'studio', ip: '10.70.10.50', host: 'clash-nas', status: 'planned' },
 });
 
+// a reservation already set up by hand on the Dream Machine, on a VLAN the site has
+udm.st.users.push({ _id: 'u-replay', mac: 'AA:BB:CC:00:00:77', name: 'Replay PC', use_fixedip: true, fixed_ip: '10.70.30.150', network_id: 'n-bc', note: 'rack 3' });
+
 console.log('1. sync switched off');
 let out = await sync();
 const st1 = (await get(R('dhcp_sync/status'))).val();
 check('checks in with the site', st1 && st1.lastSeen > 0 && st1.udmOk === true && st1.udmVersion === '10.1.68');
 check('changes nothing on the Dream Machine', udm.st.log.length === 0);
 check('reservations untouched', (await get(R('dhcp_res/r1/status'))).val() === 'planned');
+check('nothing brought in from UniFi while off', !(await get(R('dhcp_res/unifi-aabbcc000077'))).exists());
 
 console.log('2. dry run with sync off still only reports');
 out = await sync({}, ['--dry-run']);
@@ -54,6 +58,17 @@ check('Riedel waits for VLAN 50', res.r2.status === 'planned' && res.r2.sync.sta
 check('hand-made NAS IP clash reported, not overwritten', res.r3.sync.state === 'error' && /Hand-made NAS/.test(res.r3.sync.message) && udm.st.users.find((u) => u._id === 'u-hand').mac === '11:22:33:44:55:66');
 check('reservation data itself untouched', res.r1.name === 'vMix PC 01' && res.r1.ip === '10.70.30.2');
 
+console.log('3b. reservation already on the Dream Machine');
+const imp = res['unifi-aabbcc000077'];
+check('brought in as a reservation for that device', imp && imp.name === 'Replay PC' && imp.mac === 'aa:bb:cc:00:00:77' && imp.vlan === 'broadcast' && imp.ip === '10.70.30.150' && imp.host === 'replay-pc' && imp.fromUnifi === '10.70.30.150' && imp.notes === 'rack 3');
+check('shown as Applied', imp && imp.status === 'applied' && imp.sync && imp.sync.state === 'ok');
+const ur = udm.st.users.find((u) => u._id === 'u-replay');
+check('same IP kept in UniFi, now managed, DNS record added', ur.fixed_ip === '10.70.30.150' && ur.note === 'rack 3 · Managed by dhcp.ablive.tech' && ur.local_dns_record === 'replay-pc.broadcast.dhcp.ablive.tech');
+check('hand-made NAS clashing with a site reservation is not brought in', !Object.values(res).some((r) => r.mac === '11:22:33:44:55:66'));
+const st3 = (await get(R('dhcp_sync/status'))).val();
+check('status says what was brought in and what was left', /1 brought in from UniFi/.test(st3.message) && Array.isArray(st3.unifiOnly) && /Hand-made NAS: .*Already used by Clash NAS/.test(st3.unifiOnly[0]));
+check('it passes the same checks as one typed in', Object.keys(D.reservationProblems(imp, D.DEFAULT_VLANS, res, 'unifi-aabbcc000077')).length === 0);
+
 console.log('4. second pass makes no changes');
 const before = udm.st.log.length; out = await sync();
 check('idempotent', udm.st.log.length === before);
@@ -67,6 +82,12 @@ out = await sync();
 const u1b = udm.st.users.find((u) => u.mac === 'aa:bb:cc:dd:ee:01');
 check('deleted reservation released on UniFi', u1b && u1b.use_fixedip === false && u1b.local_dns_record_enabled === false && !u1b.note.includes('Managed'));
 check('hand-made client never touched', udm.st.users.find((u) => u._id === 'u-hand').use_fixedip === true);
+await remove(R('dhcp_res/unifi-aabbcc000077'));
+out = await sync();
+const urb = udm.st.users.find((u) => u._id === 'u-replay');
+check('deleting a brought-in reservation releases it in UniFi', urb.use_fixedip === false && urb.note === 'rack 3');
+out = await sync();
+check('and it is not brought back', !(await get(R('dhcp_res/unifi-aabbcc000077'))).exists());
 
 console.log('6. VLAN appears on the Dream Machine later');
 udm.st.networks.push({ _id: 'n-cm', name: 'Comms', purpose: 'corporate', vlan_enabled: true, vlan: 50, ip_subnet: '10.70.50.1/24' });
@@ -83,6 +104,10 @@ await denied('sync renames a reservation', set(S('dhcp_res/r2/name'), 'x'));
 await denied('sync changes an IP', set(S('dhcp_res/r2/ip'), '10.70.50.9'));
 await denied('sync adds a reservation', set(S('dhcp_res/new'), { name: 'x', mac: 'aa:bb:cc:dd:ee:09', vlan: 'comms', ip: '10.70.50.9', host: 'x' }));
 await denied('sync deletes a reservation', remove(S('dhcp_res/r2')));
+await denied('sync adds one claiming UniFi with a different IP', set(S('dhcp_res/unifi-x1'), { name: 'x', mac: 'aa:bb:cc:dd:ee:19', vlan: 'comms', ip: '10.70.50.19', host: 'x', fromUnifi: '10.70.50.20' }));
+await denied('sync overwrites an existing reservation by claiming UniFi', set(S('dhcp_res/r2'), { name: 'x', mac: 'aa:bb:cc:dd:ee:02', vlan: 'comms', ip: '10.70.50.2', host: 'x', fromUnifi: '10.70.50.2' }));
+try { await set(S('dhcp_res/unifi-ok1'), { name: 'From UDM', mac: 'aa:bb:cc:dd:ee:21', vlan: 'comms', ip: '10.70.50.150', host: 'from-udm', fromUnifi: '10.70.50.150' }); check('sync may add a reservation found on the Dream Machine', true); }
+catch { check('sync may add a reservation found on the Dream Machine', false); }
 await denied('sync switches itself on/off', set(S('dhcp_sync/config'), { enabled: false }));
 await denied('sync edits VLANs', set(S('dhcp_vlans/comms/name'), 'x'));
 await denied('sync reads secrets', get(S('dhcp_secret')));

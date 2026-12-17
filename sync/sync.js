@@ -5,9 +5,10 @@
    Every 30 seconds it:
      1. checks in with the site (so the Head Admin can see it's alive) and reads the on/off switch
      2. if sync is on: reads the site's VLANs and reservations, and the Dream Machine's networks and clients
-     3. adds/updates each reservation as a fixed IP + local DNS record, and releases ones removed from the site
+     3. brings in fixed IPs already set up by hand on the Dream Machine, as site reservations for the same devices
+     4. adds/updates each reservation as a fixed IP + local DNS record, and releases ones removed from the site
         (only clients it set up itself, marked "Managed by dhcp.ablive.tech" in their UniFi note)
-     4. reports back on each reservation: Applied, Waiting (its VLAN isn't on the Dream Machine yet) or Error
+     5. reports back on each reservation: Applied, Waiting (its VLAN isn't on the Dream Machine yet) or Error
 
    Usage:  node sync.js            run forever
            node sync.js --once     one pass, then exit
@@ -20,8 +21,8 @@ const path = require('path');
 const http = require('http');
 const https = require('https');
 const crypto = require('crypto');
-const { plan } = require('./plan.js');
-const VERSION = '1.0.0';
+const { plan, findImports } = require('./plan.js');
+const VERSION = '1.1.0';
 
 // ---------------------------------------------------------------- settings
 function loadEnvFile(file) {
@@ -185,7 +186,7 @@ const udm = {
 };
 
 // ---------------------------------------------------------------- one pass
-let lastStatusMsg = '';
+let lastStatusMsg = '', lastSkipNote = '';
 async function heartbeat(extra) {
   if (CFG.dryRun) return;
   try { await site.patch('dhcp_sync/status', { lastSeen: Date.now(), version: VERSION, ...extra }); }
@@ -213,8 +214,22 @@ async function pass() {
     return;
   }
 
-  const [vlans, reservations] = await Promise.all([site.get('dhcp_vlans'), site.get('dhcp_res')]);
-  const { writes, reports } = plan({ vlans: vlans || {}, reservations: reservations || {}, networks, users });
+  const [vlans, rawRes] = await Promise.all([site.get('dhcp_vlans'), site.get('dhcp_res')]);
+  const reservations = rawRes || {};
+
+  // reservations already on the Dream Machine (made by hand in UniFi) appear on the site as normal reservations
+  const { imports, skipped } = findImports({ vlans: vlans || {}, reservations, networks, users });
+  let brought = 0;
+  for (const im of imports) {
+    if (CFG.dryRun) { log('[dry run] would', im.why); continue; }
+    try { await site.call('PUT', `dhcp_res/${im.id}`, im.rec); reservations[im.id] = im.rec; brought++; log('Site:', im.why); }
+    catch (e) { log('Could not', im.why, '-', e.message); }
+  }
+  const skipNote = skipped.map((x) => `${x.name} (${x.why})`).join('; ');
+  if (skipped.length && skipNote !== lastSkipNote) log(`Left in UniFi only: ${skipNote}`);
+  lastSkipNote = skipNote;
+
+  const { writes, reports } = plan({ vlans: vlans || {}, reservations, networks, users });
 
   const failed = new Map();
   for (const w of writes) {
@@ -242,10 +257,10 @@ async function pass() {
     }
   }
   const n = Object.keys(reservations || {}).length, ok = Object.values(reports).filter((x) => x.state === 'ok').length;
-  const msg = `${ok} of ${n} reservations on the Dream Machine${writes.length ? `; ${writes.length - failed.size} change${writes.length - failed.size === 1 ? '' : 's'} made` : ''}${failed.size ? `; ${failed.size} failed` : ''}`;
-  if (writes.length || changed || msg !== lastStatusMsg) log(msg);
+  const msg = `${ok} of ${n} reservations on the Dream Machine${brought ? `; ${brought} brought in from UniFi` : ''}${skipped.length ? `; ${skipped.length} fixed IP${skipped.length === 1 ? '' : 's'} in UniFi not on a site VLAN or clashing` : ''}${writes.length ? `; ${writes.length - failed.size} change${writes.length - failed.size === 1 ? '' : 's'} made` : ''}${failed.size ? `; ${failed.size} failed` : ''}`;
+  if (writes.length || changed || brought || msg !== lastStatusMsg) log(msg);
   lastStatusMsg = msg;
-  await heartbeat({ udmOk: true, udmError: null, udmVersion: udm.version || null, lastSync: Date.now(), message: msg });
+  await heartbeat({ udmOk: true, udmError: null, udmVersion: udm.version || null, lastSync: Date.now(), message: msg, unifiOnly: skipped.length ? skipped.slice(0, 20).map((x) => `${x.name}: ${x.why}`.slice(0, 200)) : null });
 }
 
 // ---------------------------------------------------------------- main

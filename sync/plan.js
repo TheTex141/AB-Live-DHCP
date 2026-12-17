@@ -107,4 +107,51 @@ function plan({ vlans, reservations, networks, users }) {
   return { writes, reports };
 }
 
-module.exports = { plan, MARK, hasMark, addMark, dropMark, vlanIdOf, networkOf, matchNetwork };
+/**
+ * Fixed IPs set up by hand on the Dream Machine (not by this sync) that the site doesn't know about yet.
+ * Each becomes a site reservation for the same device, VLAN and IP, so it shows up as if typed in on the site;
+ * from then on the normal sync manages it (and deleting it on the site releases it in UniFi).
+ * @returns {{ imports: Array<{id:string, rec:object}>, skipped: Array<{mac:string, name:string, why:string}> }}
+ */
+function findImports({ vlans, reservations, networks, users, now = Date.now() }) {
+  const imports = [], skipped = [];
+  const list = D.list(reservations);
+  const taken = list.slice(); // site reservations plus the ones brought in so far
+  const siteMacs = new Set(list.map((r) => D.normalizeMac(r.mac)).filter(Boolean));
+  // which site VLAN each UniFi network is
+  const vlanForNet = new Map();
+  for (const [key, v] of Object.entries(vlans || {})) {
+    const m = matchNetwork(v, networks || []);
+    if (m.net) vlanForNet.set(m.net._id, key);
+  }
+  for (const u of users || []) {
+    if (!u || !u.use_fixedip || !u.fixed_ip || hasMark(u.note)) continue; // not a hand-made reservation
+    const mac = D.normalizeMac(u.mac);
+    if (!mac || siteMacs.has(mac)) continue; // the site already has this device: the site's version wins
+    const label = String(u.name || u.hostname || mac);
+    let vk = u.network_id ? vlanForNet.get(u.network_id) : null;
+    if (!vk) { // older records may not say which network: go by the address
+      const ipn = D.ipToInt(u.fixed_ip);
+      const onUdm = new Set(vlanForNet.values());
+      vk = Object.keys(vlans || {}).find((k) => { const rg = D.vlanRange(vlans[k]); return onUdm.has(k) && rg && ipn != null && D.inSubnet(ipn, rg.net); }) || null;
+    }
+    if (!vk) { skipped.push({ mac, name: label, why: `${u.fixed_ip} isn't on one of the site's VLANs` }); continue; }
+    const vlan = vlans[vk];
+    // the name becomes the hostname, so it has to be unique on the VLAN (and usable)
+    let base = label.trim().slice(0, 56);
+    if (!D.slugHost(base)) base = `Device ${mac.slice(-8).replace(/:/g, '')}`;
+    let name = base;
+    for (let n = 2; taken.some((o) => o.vlan === vk && (o.host || D.slugHost(o.name)) === D.slugHost(name)); n++) name = `${base} ${n}`;
+    const note = dropMark(u.note).slice(0, 300);
+    const draft = { name, mac, vlan: vk, ip: String(u.fixed_ip), port: '', notes: note, status: 'planned', fromUnifi: String(u.fixed_ip) };
+    const p = D.reservationProblems(draft, vlans, taken);
+    if (Object.keys(p).length) { skipped.push({ mac, name: label, why: Object.values(p).join(' · ') }); continue; }
+    const id = 'unifi-' + mac.replace(/:/g, '');
+    const rec = { ...D.clean(draft), createdAt: now, updatedAt: now, updatedBy: 'UniFi sync' };
+    imports.push({ id, rec, why: `bring in ${name} ${mac} → ${rec.ip} (${vlan.name})` });
+    taken.push({ id, ...rec }); siteMacs.add(mac);
+  }
+  return { imports, skipped };
+}
+
+module.exports = { plan, findImports, MARK, hasMark, addMark, dropMark, vlanIdOf, networkOf, matchNetwork };

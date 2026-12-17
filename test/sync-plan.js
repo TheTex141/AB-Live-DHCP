@@ -2,7 +2,7 @@
 'use strict';
 const assert = require('assert');
 const D = require('../public/dhcp-core.js');
-const { plan, MARK, networkOf, vlanIdOf } = require('../sync/plan.js');
+const { plan, findImports, MARK, networkOf, vlanIdOf } = require('../sync/plan.js');
 let passed = 0;
 const t = (name, fn) => { try { fn(); passed++; } catch (e) { console.error('FAIL', name, '\n ', e.stack); process.exitCode = 1; } };
 
@@ -90,6 +90,85 @@ t('Guest VLAN has no domain: DNS record is the bare hostname', () => {
   const nets = [...NETS, { _id: 'n-g', purpose: 'guest', vlan_enabled: true, vlan: 99, ip_subnet: '10.70.99.1/24' }];
   const r = { g: { name: 'Printer', mac: '00:11:22:33:44:66', vlan: 'guest', ip: '10.70.99.5', host: 'printer' } };
   assert.strictEqual(plan({ vlans: V, reservations: r, networks: nets, users: [] }).writes[0].body.local_dns_record, 'printer');
+});
+
+// ---------------------------------------------------------------- reservations already on the Dream Machine
+const hand = (o) => ({ _id: 'u-' + o.mac, use_fixedip: true, network_id: 'n-bc', ...o });
+
+t('a fixed IP set up by hand in UniFi is brought in as a reservation for that device', () => {
+  const users = [hand({ mac: 'AA:BB:CC:00:00:01', name: 'Replay PC', fixed_ip: '10.70.30.150', note: 'rack 3' })];
+  const { imports, skipped } = findImports({ vlans: V, reservations: {}, networks: NETS, users, now: 5 });
+  assert.strictEqual(skipped.length, 0);
+  assert.strictEqual(imports.length, 1);
+  assert.strictEqual(imports[0].id, 'unifi-aabbcc000001');
+  assert.deepStrictEqual(imports[0].rec, { name: 'Replay PC', mac: 'aa:bb:cc:00:00:01', vlan: 'broadcast', ip: '10.70.30.150', host: 'replay-pc', port: '', notes: 'rack 3', status: 'planned', fromUnifi: '10.70.30.150', createdAt: 5, updatedAt: 5, updatedBy: 'UniFi sync' });
+  // it's outside .2-.99 but valid, because that's where UniFi already had it
+  assert.deepStrictEqual(D.reservationProblems(imports[0].rec, V, {}), {});
+  // ...until someone moves it: then the normal range applies
+  assert.ok(D.reservationProblems({ ...imports[0].rec, ip: '10.70.30.151' }, V, {}).ip);
+});
+
+t('once brought in, the normal sync takes it over (marks it) without changing the device', () => {
+  const users = [hand({ mac: 'aa:bb:cc:00:00:01', name: 'Replay PC', fixed_ip: '10.70.30.150' })];
+  const { imports } = findImports({ vlans: V, reservations: {}, networks: NETS, users });
+  const res = { [imports[0].id]: imports[0].rec };
+  const { writes, reports } = plan({ vlans: V, reservations: res, networks: NETS, users });
+  assert.strictEqual(reports[imports[0].id].state, 'ok');
+  assert.strictEqual(writes.length, 1);
+  assert.strictEqual(writes[0].op, 'update');
+  assert.strictEqual(writes[0].body.fixed_ip, '10.70.30.150');
+  assert.strictEqual(writes[0].body.note, MARK);
+  // and the next pass brings in nothing more (it's marked and on the site)
+  const after = [{ ...users[0], ...writes[0].body }];
+  assert.strictEqual(findImports({ vlans: V, reservations: res, networks: NETS, users: after }).imports.length, 0);
+});
+
+t('deleting a brought-in reservation on the site releases it, and it is not brought back', () => {
+  const marked = [hand({ mac: 'aa:bb:cc:00:00:01', name: 'Replay PC', fixed_ip: '10.70.30.150', note: MARK })];
+  assert.strictEqual(findImports({ vlans: V, reservations: {}, networks: NETS, users: marked }).imports.length, 0);
+  const { writes } = plan({ vlans: V, reservations: {}, networks: NETS, users: marked });
+  assert.strictEqual(writes[0].body.use_fixedip, false);
+});
+
+t('devices the site already has, and DHCP-only clients, are not brought in', () => {
+  const users = [
+    hand({ mac: 'aa:bb:cc:dd:ee:01', name: 'vMix 01 old', fixed_ip: '10.70.30.50' }), // same MAC as R.a: the site wins
+    { _id: 'x', mac: 'aa:bb:cc:00:00:09', name: 'Phone', use_fixedip: false },
+    { _id: 'y', mac: 'aa:bb:cc:00:00:0a', name: 'Laptop' },
+  ];
+  const { imports, skipped } = findImports({ vlans: V, reservations: R, networks: NETS, users });
+  assert.strictEqual(imports.length, 0); assert.strictEqual(skipped.length, 0);
+});
+
+t('fixed IPs on networks the site does not have are left alone and listed', () => {
+  const users = [hand({ mac: 'aa:bb:cc:00:00:02', name: 'Old box', fixed_ip: '192.168.0.207', network_id: 'n-old' })];
+  const { imports, skipped } = findImports({ vlans: V, reservations: {}, networks: [...NETS, { _id: 'n-old', purpose: 'corporate', ip_subnet: '192.168.0.1/24' }], users });
+  assert.strictEqual(imports.length, 0);
+  assert.strictEqual(skipped.length, 1); assert.match(skipped[0].why, /isn't on one of the site's VLANs/);
+});
+
+t('an IP the site has already given to another device is not brought in', () => {
+  const users = [hand({ mac: 'aa:bb:cc:00:00:03', name: 'Squatter', fixed_ip: '10.70.30.2' })]; // R.a has .2
+  const { imports, skipped } = findImports({ vlans: V, reservations: R, networks: NETS, users });
+  assert.strictEqual(imports.length, 0);
+  assert.match(skipped[0].why, /Already used by vMix 01/);
+});
+
+t('names are made unique (they become hostnames), and blank names get one', () => {
+  const users = [
+    hand({ mac: 'aa:bb:cc:00:00:04', name: 'vMix 01', fixed_ip: '10.70.30.10' }), // clashes with R.a's hostname
+    hand({ mac: 'aa:bb:cc:00:00:05', name: 'vMix 01', fixed_ip: '10.70.30.11' }),
+    hand({ mac: 'aa:bb:cc:00:00:06', name: '', hostname: '', fixed_ip: '10.70.30.12' }),
+    hand({ mac: 'aa:bb:cc:00:00:07', hostname: 'ATEM-Mini', fixed_ip: '10.70.30.13' }),
+  ];
+  const names = findImports({ vlans: V, reservations: R, networks: NETS, users }).imports.map((i) => `${i.rec.name}|${i.rec.host}`);
+  assert.deepStrictEqual(names, ['vMix 01 2|vmix-01-2', 'vMix 01 3|vmix-01-3', 'aa:bb:cc:00:00:06|aa-bb-cc-00-00-06', 'ATEM-Mini|atem-mini']);
+});
+
+t('a fixed IP with no network recorded is matched by its address', () => {
+  const users = [hand({ mac: 'aa:bb:cc:00:00:08', name: 'Cam', fixed_ip: '10.70.30.20', network_id: undefined })];
+  const { imports } = findImports({ vlans: V, reservations: {}, networks: NETS, users });
+  assert.strictEqual(imports[0].rec.vlan, 'broadcast');
 });
 
 console.log(`${passed} sync planner tests passed${process.exitCode ? ', some FAILED' : ''}`);

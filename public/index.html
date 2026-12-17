@@ -9,8 +9,8 @@
 <link rel="apple-touch-icon" href="assets/app-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,700;1,800&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/brand.css?v=6">
-<link rel="stylesheet" href="app.css?v=6">
+<link rel="stylesheet" href="assets/brand.css?v=7">
+<link rel="stylesheet" href="app.css?v=7">
 </head>
 <body class="locked">
 <header>
@@ -75,7 +75,7 @@
     <!-- ================= UNIFI SYNC (Head Admin) ================= -->
     <section id="tab-sync" class="tab">
       <h2>UniFi sync</h2>
-      <p class="lead">The sync box (a Raspberry Pi or Docker container at the studio) copies every reservation onto the Dream Machine as a fixed IP with a local DNS record, then marks it <b>Applied</b>. If a reservation is removed or changed here, the sync box removes or updates it on the Dream Machine too. It only touches clients it set up itself.</p>
+      <p class="lead">The sync box (a Raspberry Pi or Docker container at the studio) copies every reservation onto the Dream Machine as a fixed IP with a local DNS record, then marks it <b>Applied</b>. If a reservation is removed or changed here, the sync box removes or updates it on the Dream Machine too. Fixed IPs already set up by hand on the Dream Machine are brought in as reservations here (marked <b>🔒 From UniFi</b>), so nobody else can be given that address; from then on they work like any other reservation. Anything else it leaves alone.</p>
       <div class="card">
         <div class="row between"><h3>Status</h3><span id="sy-pill" class="pill">—</span></div>
         <div id="sy-status" class="sy-grid"></div>
@@ -279,8 +279,8 @@
 </div>
 
 <div id="toast"></div>
-<script src="config.js?v=6"></script>
-<script src="dhcp-core.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="config.js?v=7"></script>
+<script src="dhcp-core.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

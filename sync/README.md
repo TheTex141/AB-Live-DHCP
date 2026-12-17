@@ -7,7 +7,8 @@ It runs on a Raspberry Pi or in Docker at the studio, because only something on 
 - **Off until you switch it on.** On the site: **UniFi sync → Sync to the Dream Machine**. While it's off, the sync box only checks in and changes nothing.
 - **Adds and updates** a client's fixed IP, network and DNS record so they match the site. Devices that have never connected are added too, so the address is ready before the kit is plugged in.
 - **Removes** the fixed IP and DNS record when a reservation is deleted on the site (or its MAC changes).
-- **Only touches what it set up.** Every client it manages gets *Managed by dhcp.ablive.tech* added to its UniFi note. Fixed IPs you made by hand in UniFi are never changed. If one is in the way, the reservation shows an **Error** saying which device holds the address.
+- **Brings in reservations already on the Dream Machine.** A fixed IP set up by hand in UniFi, on one of the site's VLANs, appears on the site as a normal reservation for that device (same IP, its UniFi name, marked **🔒 From UniFi**), so nobody else can be given that address. From then on the sync manages it like any other: change it or delete it on the site and the Dream Machine follows. This only happens while sync is switched on.
+- **Leaves everything else alone.** Every client it manages gets *Managed by dhcp.ablive.tech* added to its UniFi note. Fixed IPs on networks the site doesn't have, or whose address the site has already given to another device, are left as they are and listed under **Left in UniFi only** on the UniFi sync tab.
 - **Waits for missing VLANs.** A reservation on a VLAN that isn't on the Dream Machine yet shows **Waiting** and goes through as soon as the network exists. VLANs are matched on ID *and* subnet.
 - **Can't change the site.** The sync key only lets it report back (Applied / Waiting / Error). It can't add, edit or delete reservations, change VLANs or switch itself on.
 

@@ -111,6 +111,7 @@
       if (!f.vlan) { problems.set(p.row, 'Pick a VLAN'); continue; }
       const others = {}; for (const [k, v] of Object.entries(working)) if (k !== p.id) others[k] = v;
       f.host = D.slugHost(f.name); // the hostname always comes from the name
+      if (p.existing && p.existing.fromUnifi) f.fromUnifi = p.existing.fromUnifi; // keep "brought in from UniFi"
       if (!f.ip && vlans[f.vlan]) f.ip = D.nextFreeIp(vlans[f.vlan], others) || '';
       const prob = D.reservationProblems(f, vlans, others);
       if (Object.keys(prob).length) { problems.set(p.row, Object.values(prob).join(' · ')); continue; }

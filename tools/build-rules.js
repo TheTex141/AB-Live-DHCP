@@ -52,9 +52,11 @@ const rules = {
       '.read': or(HEAD, GUEST, SYNC, SHEET),
       $id: {
         // guests can't add, change or delete anything on a Head-Admin-only VLAN (e.g. Management)
-        '.write': or(HEAD, SHEET, `(${GUEST} && (!data.exists() || root.child('dhcp_vlans').child(data.child('vlan').val()).child('headOnly').val() != true) && (!newData.exists() || root.child('dhcp_vlans').child(newData.child('vlan').val()).child('headOnly').val() != true))`),
+        // the sync box may add (never change or delete) a reservation it found already set up on the Dream Machine
+        '.write': or(HEAD, SHEET, `(${SYNC} && !data.exists() && newData.child('fromUnifi').exists() && newData.child('fromUnifi').val() == newData.child('ip').val())`, `(${GUEST} && (!data.exists() || root.child('dhcp_vlans').child(data.child('vlan').val()).child('headOnly').val() != true) && (!newData.exists() || root.child('dhcp_vlans').child(newData.child('vlan').val()).child('headOnly').val() != true))`),
         '.validate': "$id.matches(/^[A-Za-z0-9_-]{1,40}$/) && newData.hasChildren(['name', 'mac', 'vlan', 'ip', 'host']) && newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('mac').isString() && newData.child('mac').val().matches(/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/) && newData.child('ip').isString() && newData.child('ip').val().matches(/^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$/) && newData.child('host').isString() && newData.child('host').val().matches(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/) && root.child('dhcp_vlans').child(newData.child('vlan').val()).exists()",
-        // the sync box may only report back: status and its sync note, on reservations that exist
+        fromUnifi: { '.validate': "newData.isString() && newData.val().matches(/^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$/)" },
+        // the sync box may otherwise only report back: status and its sync note, on reservations that exist
         status: {
           '.write': SYNC,
           '.validate': "newData.val() == 'planned' || newData.val() == 'applied'",

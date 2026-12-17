@@ -290,9 +290,10 @@
       ['Sync box', s.lastSeen ? `Last seen ${ago(s.lastSeen)}` : 'Not connected yet'],
       ['Dream Machine', s.udmOk == null ? '—' : s.udmOk ? `Connected${s.udmVersion ? ' · Network ' + esc(s.udmVersion) : ''}` : esc(s.udmError || 'Not reachable')],
       ['Last sync', s.lastSync ? ago(s.lastSync) : '—'],
-      ['Reservations', `${applied} applied${waiting ? ` · ${waiting} waiting` : ''}${errs ? ` · ${errs} with errors` : ''} · ${all.length} total`],
+      ['Reservations', `${applied} applied${waiting ? ` · ${waiting} waiting` : ''}${errs ? ` · ${errs} with errors` : ''} · ${all.length} total${all.some((r) => r.fromUnifi) ? ` (${all.filter((r) => r.fromUnifi).length} brought in from UniFi)` : ''}`],
       ['Sync box version', esc(s.version || '—')],
       ['Last message', esc(s.message || '—')],
+      ...(Array.isArray(s.unifiOnly) && s.unifiOnly.length ? [['Left in UniFi only', s.unifiOnly.map(esc).join('<br>')]] : []),
     ].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
     $('#sy-enabled').checked = !!syncCfg.enabled;
     $('#sy-enabled-label').textContent = syncCfg.enabled ? 'On: reservations are copied to the Dream Machine automatically' : "Off: the sync box doesn't change anything on the Dream Machine";
@@ -332,7 +333,7 @@
       const v = vlans[r.vlan] || {}, p = Object.values(problemsOf(r));
       return `<tr data-id="${esc(r.id)}">
         <td>${vtag(r.vlan)}</td>
-        <td class="name"><b>${esc(r.name)}</b>${r.notes ? `<small title="${esc(r.notes)}">${esc(r.notes)}</small>` : ''}${p.length ? `<span class="warnrow">⚠ ${esc(p.join(' · '))}</span>` : ''}</td>
+        <td class="name"><b>${esc(r.name)}</b>${r.fromUnifi ? `<span class="fromu" title="This reservation was already on the Dream Machine, so the sync box brought it in. It works like any other reservation now.">🔒 From UniFi</span>` : ''}${r.notes ? `<small title="${esc(r.notes)}">${esc(r.notes)}</small>` : ''}${p.length ? `<span class="warnrow">⚠ ${esc(p.join(' · '))}</span>` : ''}</td>
         <td class="mono"><span class="copy" data-copy="${esc(r.mac)}">${esc(r.mac)}</span></td>
         <td class="mono"><span class="copy" data-copy="${esc(r.ip)}">${esc(r.ip)}</span></td>
         <td class="mono fq-cell"><span class="copy" data-copy="${esc(D.fqdn(r.host, v))}">${esc(D.fqdn(r.host, v))}</span></td>
@@ -379,7 +380,7 @@
   const ef = () => $('#ed-form');
   function edValues() {
     const f = ef().elements;
-    return { name: f.name.value, mac: f.mac.value, vlan: f.vlan.value, ip: f.ip.value.trim(), host: D.slugHost(f.name.value), port: f.port.value, notes: f.notes.value, status: f.applied.checked ? 'applied' : 'planned' };
+    return { name: f.name.value, mac: f.mac.value, vlan: f.vlan.value, ip: f.ip.value.trim(), host: D.slugHost(f.name.value), port: f.port.value, notes: f.notes.value, status: f.applied.checked ? 'applied' : 'planned', fromUnifi: edId && res[edId] ? res[edId].fromUnifi : undefined };
   }
   function edShowProblems(p) {
     const f = ef();
