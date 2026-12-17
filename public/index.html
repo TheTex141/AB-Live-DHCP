@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>DHCP — AB LIVE</title>
+<link rel="icon" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,700;1,800&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/brand.css?v=1">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body class="locked">
+<header>
+  <a class="brand" href="./" title="AB LIVE DHCP">
+    <img class="app-icon" src="assets/app-icon.png" alt="">
+    <span class="wordmark sm"><span><span class="wm-top"><span>AB</span><span class="wm-live">LIVE</span></span><span class="wm-tag">DHCP</span></span></span>
+    <span class="sep"></span><span class="game">Reservations</span>
+  </a>
+  <div class="status">
+    <span id="st-db" class="pill">Database: —</span>
+    <span class="acct" id="acct" hidden>
+      <span class="acct-who"><b id="acct-role"></b><span>dhcp.ablive.tech</span></span>
+      <button class="small" id="acct-out">Sign out</button>
+    </span>
+  </div>
+</header>
+
+<div class="wrap">
+  <nav id="tabs">
+    <button data-tab="res" class="on">Reservations</button>
+    <button data-tab="unifi">Apply in UniFi</button>
+    <button data-tab="io">Import &amp; export</button>
+    <button data-tab="vlans" data-head hidden>VLANs</button>
+    <button data-tab="settings" data-head hidden>Passwords</button>
+  </nav>
+
+  <main>
+    <!-- ================= RESERVATIONS ================= -->
+    <section id="tab-res" class="tab on">
+      <div class="row between"><h2>Reservations</h2><button class="primary big" id="add-btn">+ Add reservation</button></div>
+      <p class="lead">Fixed IP addresses for devices, by MAC address. Each VLAN keeps .2–.99 for reservations; the rest of the range is handed out automatically.</p>
+      <div class="vlan-cards" id="vlan-cards"></div>
+      <div class="card">
+        <div class="toolbar">
+          <input id="q" type="search" placeholder="Search name, MAC, IP or hostname" autocomplete="off">
+          <select id="f-vlan"><option value="">All VLANs</option></select>
+          <select id="f-status"><option value="">Any status</option><option value="planned">Planned</option><option value="applied">Applied in UniFi</option></select>
+          <span class="dim" id="count"></span>
+        </div>
+        <div id="res-table"></div>
+      </div>
+    </section>
+
+    <!-- ================= APPLY IN UNIFI ================= -->
+    <section id="tab-unifi" class="tab">
+      <h2>Apply in UniFi</h2>
+      <p class="lead">Reservations marked <b>Planned</b> still need adding on the Dream Machine. Add each one, then tick it off here so it shows as <b>Applied</b>.</p>
+      <div class="card">
+        <h3>For each device</h3>
+        <ol class="steps">
+          <li>Open UniFi → <b>Clients</b> and find the device by its MAC address<span>It has to have connected to the network once before UniFi lists it.</span></li>
+          <li>Device → <b>Settings</b> → turn on <b>Fixed IP Address</b> and enter the IP below<span>Check the device is on the right network (VLAN) first.</span></li>
+          <li>Turn on <b>Local DNS Record</b> and enter the full hostname (FQDN) below</li>
+          <li>Apply, then reconnect the device (or wait for its lease to renew) and tick it off here</li>
+        </ol>
+      </div>
+      <div class="card"><div id="unifi-list"></div></div>
+    </section>
+
+    <!-- ================= IMPORT / EXPORT ================= -->
+    <section id="tab-io" class="tab">
+      <h2>Import &amp; export</h2>
+      <p class="lead">Download every reservation as a spreadsheet (CSV) or JSON, or add many devices at once from a CSV.</p>
+      <div class="card">
+        <h3>Export</h3>
+        <div class="row">
+          <select id="x-vlan"><option value="">All VLANs</option></select>
+          <button id="x-csv">Download CSV</button>
+          <button id="x-json">Download JSON</button>
+          <button id="x-dns">Download DNS list</button>
+        </div>
+        <p class="hint">The DNS list is one <code>IP&nbsp;FQDN</code> line per device, ready for a hosts file.</p>
+      </div>
+      <div class="card">
+        <h3>Import from CSV</h3>
+        <p class="hint" style="margin-top:0">The first row needs column names. <b>Name</b>, <b>MAC</b> and <b>VLAN</b> (its name or ID) are needed. <b>IP</b>, <b>Hostname</b>, <b>Switch port</b>, <b>Status</b> and <b>Notes</b> are optional: a blank IP gets the next free address and a blank hostname is made from the name. A file from <b>Download CSV</b> works as it is.</p>
+        <div class="row">
+          <label class="btnlike">Choose CSV file<input type="file" id="i-file" accept=".csv,text/csv" hidden></label>
+          <button id="i-template">Download a blank template</button>
+        </div>
+        <div id="i-result"></div>
+      </div>
+    </section>
+
+    <!-- ================= VLANS (Head Admin) ================= -->
+    <section id="tab-vlans" class="tab">
+      <div class="row between"><h2>VLANs</h2><button id="vlan-add">+ Add VLAN</button></div>
+      <p class="lead">The networks people can reserve addresses on. These match the AB LIVE network plan; change them here if the plan changes. Only the Head Admin can edit them.</p>
+      <div class="card"><div id="vlan-table"></div></div>
+    </section>
+
+    <!-- ================= PASSWORDS (Head Admin) ================= -->
+    <section id="tab-settings" class="tab">
+      <h2>Passwords</h2>
+      <p class="lead">There are no user accounts, just two passwords. Anyone with the <b>guest password</b> can view, add and edit reservations. The <b>Head Admin password</b> can also edit VLANs and change both passwords.</p>
+      <div class="card">
+        <h3>Guest password</h3>
+        <p class="hint" style="margin-top:0" id="guest-state"></p>
+        <div class="grid">
+          <label class="f">New guest password<input id="gp-new" type="password" autocomplete="new-password"></label>
+          <label class="f">Again<input id="gp-again" type="password" autocomplete="new-password"></label>
+          <div class="f" style="justify-content:flex-end"><button class="primary" id="gp-save">Set guest password</button></div>
+        </div>
+        <p class="hint">Changing it signs every guest out straight away. They sign back in with the new password.</p>
+      </div>
+      <div class="card">
+        <h3>Head Admin password</h3>
+        <div class="grid">
+          <label class="f">New Head Admin password<input id="hp-new" type="password" autocomplete="new-password"></label>
+          <label class="f">Again<input id="hp-again" type="password" autocomplete="new-password"></label>
+          <div class="f" style="justify-content:flex-end"><button class="primary" id="hp-save">Change Head Admin password</button></div>
+        </div>
+        <p class="hint">Use something long that isn't the guest password. There's no reset link, so keep it somewhere safe.</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ================= sign-in ================= -->
+<div id="gate" class="gate">
+  <div class="gate-card">
+    <div class="gate-brand">
+      <img class="app-icon" src="assets/app-icon.png" alt="">
+      <span class="wordmark"><span><span class="wm-top"><span>AB</span><span class="wm-live">LIVE</span></span><span class="wm-tag">DHCP</span></span></span>
+    </div>
+    <p class="gate-msg" id="gate-msg" hidden></p>
+    <div id="gate-loading" class="dim">Loading…</div>
+    <div id="gate-signin" hidden>
+      <h3>Enter password</h3>
+      <form id="si-form">
+        <label class="f">Password<input id="si-pass" type="password" autocomplete="current-password"></label>
+        <button class="primary big" id="si-go" type="submit">Unlock</button>
+      </form>
+      <p class="hint">Ask the Head Admin for the password.</p>
+    </div>
+    <div id="gate-setup" hidden>
+      <h3>Set up DHCP</h3>
+      <p class="hint" style="margin-top:0">First run: choose the <b>Head Admin password</b>. You'll set the guest password after that, under <b>Passwords</b>.</p>
+      <form id="su-form">
+        <label class="f">Head Admin password<input id="su-pass" type="password" autocomplete="new-password"></label>
+        <label class="f">Again<input id="su-again" type="password" autocomplete="new-password"></label>
+        <button class="primary big" id="su-go" type="submit">Set up</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ================= reservation editor ================= -->
+<div id="ed" class="gate" hidden>
+  <form class="gate-card wide" id="ed-form" autocomplete="off" novalidate>
+    <div class="row between"><h3 id="ed-title">Add reservation</h3><button type="button" class="small" id="ed-close">Close <kbd>Esc</kbd></button></div>
+    <div class="grid two">
+      <label class="f">Device name<input name="name" maxlength="60" placeholder="e.g. vMix PC 01"><em data-err="name"></em></label>
+      <label class="f">MAC address<input name="mac" placeholder="aa:bb:cc:dd:ee:ff" spellcheck="false"><em data-err="mac"></em></label>
+      <label class="f">VLAN<select name="vlan"></select><em data-err="vlan"></em></label>
+      <label class="f">IP address<span class="with-btn"><input name="ip" spellcheck="false"><button type="button" class="small" id="ed-next">Next free</button></span><em data-err="ip"></em></label>
+      <label class="f">Hostname<input name="host" spellcheck="false" maxlength="63"><em data-err="host"></em><small class="fq" id="ed-fqdn"></small></label>
+      <label class="f"><span>Switch port <span class="opt">(optional)</span></span><input name="port" maxlength="40" placeholder="e.g. Pro Max 48 · port 12"><em data-err="port"></em></label>
+      <label class="f span2"><span>Notes <span class="opt">(optional)</span></span><input name="notes" maxlength="300"><em data-err="notes"></em></label>
+      <label class="check span2"><input type="checkbox" name="applied"> Already added in UniFi (Applied)</label>
+    </div>
+    <div class="row ed-actions">
+      <button class="primary" type="submit" id="ed-save">Save</button>
+      <button type="button" id="ed-cancel">Cancel</button>
+      <button type="button" class="danger" id="ed-del" hidden>Delete</button>
+    </div>
+  </form>
+</div>
+
+<!-- ================= VLAN editor ================= -->
+<div id="ved" class="gate" hidden>
+  <form class="gate-card wide" id="ved-form" autocomplete="off" novalidate>
+    <div class="row between"><h3 id="ved-title">Edit VLAN</h3><button type="button" class="small" id="ved-close">Close <kbd>Esc</kbd></button></div>
+    <div class="grid two">
+      <label class="f">Name<input name="name" maxlength="30"><em data-err="name"></em></label>
+      <label class="f">VLAN ID<input name="vlanId" type="number" min="1" max="4094"><em data-err="vlanId"></em></label>
+      <label class="f">Subnet<input name="subnet" placeholder="10.70.10.0/24" spellcheck="false"><em data-err="subnet"></em></label>
+      <label class="f">Gateway<input name="gateway" placeholder="10.70.10.1" spellcheck="false"><em data-err="gateway"></em></label>
+      <label class="f">Reserved from<input name="reservedFrom" placeholder="10.70.10.2" spellcheck="false"><em data-err="reservedFrom"></em></label>
+      <label class="f">Reserved to<input name="reservedTo" placeholder="10.70.10.99" spellcheck="false"><em data-err="reservedTo"></em></label>
+      <label class="f"><span>Domain name <span class="opt">(optional)</span></span><input name="domain" placeholder="studio.dhcp.ablive.tech" spellcheck="false"><em data-err="domain"></em></label>
+      <label class="f">EtherLight colour<span class="with-btn"><input name="colour" type="color" class="colour"><input name="colourHex" spellcheck="false" maxlength="7"></span><em data-err="colour"></em></label>
+    </div>
+    <p class="hint">Changing the subnet doesn't move existing reservations. Any that end up outside the new range show a warning in the list.</p>
+    <div class="row ed-actions">
+      <button class="primary" type="submit">Save</button>
+      <button type="button" id="ved-cancel">Cancel</button>
+      <button type="button" class="danger" id="ved-del" hidden>Delete VLAN</button>
+    </div>
+  </form>
+</div>
+
+<div id="toast"></div>
+<script src="config.js?v=1"></script>
+<script src="dhcp-core.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>

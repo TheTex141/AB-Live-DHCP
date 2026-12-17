@@ -1,0 +1,60 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "dhcp_meta": {
+      "ready": {
+        ".read": true,
+        ".write": "auth != null && !data.exists()",
+        ".validate": "newData.val() == true && newData.parent().parent().child('dhcp_secret').child('head').exists()"
+      },
+      "guestSetAt": {
+        ".read": "auth != null && root.child('dhcp_secret').child('head').exists() && root.child('dhcp_sessions').child(auth.uid).child('head').val() == root.child('dhcp_secret').child('head').val()",
+        ".write": "auth != null && root.child('dhcp_secret').child('head').exists() && root.child('dhcp_sessions').child(auth.uid).child('head').val() == root.child('dhcp_secret').child('head').val()",
+        ".validate": "newData.isNumber()"
+      }
+    },
+
+    "dhcp_secret": {
+      "head": {
+        ".write": "auth != null && (!data.exists() || (root.child('dhcp_sessions').child(auth.uid).child('head').val() == data.val()))",
+        ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f]{64}$/)"
+      },
+      "guest": {
+        ".write": "auth != null && root.child('dhcp_secret').child('head').exists() && root.child('dhcp_sessions').child(auth.uid).child('head').val() == root.child('dhcp_secret').child('head').val()",
+        ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f]{64}$/)"
+      }
+    },
+
+    "dhcp_sessions": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid",
+        "head": {
+          ".validate": "newData.parent().parent().parent().child('dhcp_secret').child('head').exists() && newData.val() == newData.parent().parent().parent().child('dhcp_secret').child('head').val()"
+        },
+        "guest": {
+          ".validate": "newData.parent().parent().parent().child('dhcp_secret').child('guest').exists() && newData.val() == newData.parent().parent().parent().child('dhcp_secret').child('guest').val()"
+        },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "dhcp_vlans": {
+      ".read": "auth != null && ((root.child('dhcp_secret').child('head').exists() && root.child('dhcp_sessions').child(auth.uid).child('head').val() == root.child('dhcp_secret').child('head').val()) || (root.child('dhcp_secret').child('guest').exists() && root.child('dhcp_sessions').child(auth.uid).child('guest').val() == root.child('dhcp_secret').child('guest').val()))",
+      ".write": "auth != null && root.child('dhcp_secret').child('head').exists() && root.child('dhcp_sessions').child(auth.uid).child('head').val() == root.child('dhcp_secret').child('head').val()",
+      "$vlan": {
+        ".validate": "$vlan.matches(/^[a-z0-9-]{1,24}$/) && newData.hasChildren(['name', 'vlanId', 'subnet', 'gateway', 'reservedFrom', 'reservedTo']) && newData.child('vlanId').isNumber() && newData.child('vlanId').val() >= 1 && newData.child('vlanId').val() <= 4094"
+      }
+    },
+
+    "dhcp_res": {
+      ".read": "auth != null && ((root.child('dhcp_secret').child('head').exists() && root.child('dhcp_sessions').child(auth.uid).child('head').val() == root.child('dhcp_secret').child('head').val()) || (root.child('dhcp_secret').child('guest').exists() && root.child('dhcp_sessions').child(auth.uid).child('guest').val() == root.child('dhcp_secret').child('guest').val()))",
+      "$id": {
+        ".write": "auth != null && ((root.child('dhcp_secret').child('head').exists() && root.child('dhcp_sessions').child(auth.uid).child('head').val() == root.child('dhcp_secret').child('head').val()) || (root.child('dhcp_secret').child('guest').exists() && root.child('dhcp_sessions').child(auth.uid).child('guest').val() == root.child('dhcp_secret').child('guest').val()))",
+        ".validate": "$id.matches(/^[A-Za-z0-9_-]{1,40}$/) && newData.hasChildren(['name', 'mac', 'vlan', 'ip', 'host']) && newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('mac').isString() && newData.child('mac').val().matches(/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/) && newData.child('ip').isString() && newData.child('ip').val().matches(/^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$/) && newData.child('host').isString() && newData.child('host').val().matches(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/) && root.child('dhcp_vlans').child(newData.child('vlan').val()).exists()"
+      }
+    }
+  }
+}
