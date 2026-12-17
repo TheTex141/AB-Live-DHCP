@@ -121,7 +121,9 @@
     const mp = macProblem(r.mac); if (mp) p.mac = mp;
     const vlan = vlans && vlans[r.vlan];
     if (!vlan) p.vlan = 'Pick a VLAN';
-    const hp = hostProblem(r.host); if (hp) p.host = hp;
+    // the hostname always comes from the device name ("vMix PC 01" -> "vmix-pc-01")
+    const host = slugHost(r.name);
+    if (!p.name && !host) p.name = 'Use at least one letter or number in the name (it becomes the hostname)';
     const ipn = ipToInt(r.ip);
     if (ipn == null) p.ip = 'IP address should look like 10.70.10.20';
     else if (vlan) {
@@ -135,7 +137,7 @@
     const mac = normalizeMac(r.mac);
     if (!p.mac && mac) { const d = others.find((o) => normalizeMac(o.mac) === mac); if (d) p.mac = `Already reserved for ${d.name}`; }
     if (!p.ip && ipn != null) { const d = others.find((o) => ipToInt(o.ip) === ipn); if (d) p.ip = `Already used by ${d.name}`; }
-    if (!p.host && r.host && vlan) { const d = others.find((o) => o.vlan === r.vlan && o.host === r.host); if (d) p.host = `${d.name} already uses this name on ${vlan.name}`; }
+    if (!p.name && host && vlan) { const d = others.find((o) => o.vlan === r.vlan && (o.host || slugHost(o.name)) === host); if (d) p.name = `${d.name} already has the hostname ${host} on ${vlan.name}. Give this device a different name`; }
     if (r.port != null && String(r.port).length > 40) p.port = 'Keep the port note to 40 characters';
     if (r.notes != null && String(r.notes).length > 300) p.notes = 'Keep notes to 300 characters';
     return p;
@@ -147,7 +149,7 @@
       mac: normalizeMac(r.mac) || String(r.mac || '').trim(),
       vlan: r.vlan,
       ip: String(r.ip || '').trim(),
-      host: String(r.host || '').trim().toLowerCase(),
+      host: slugHost(r.name), // always made from the name
       port: String(r.port || '').trim(),
       notes: String(r.notes || '').trim(),
       status: r.status === 'applied' ? 'applied' : 'planned',
@@ -178,7 +180,7 @@
     if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
     return rows.filter((r) => r.some((c) => c.trim() !== ''));
   }
-  /** CSV rows -> reservations. Needs Name, MAC and VLAN (name or ID); IP and Hostname are filled in when blank.
+  /** CSV rows -> reservations. Needs Name, MAC and VLAN (name or ID); a blank IP is filled in; the hostname is always made from the name.
       Returns { ok: [reservation], errors: ['Row 3: …'] }. Rows are checked against each other too. */
   function importCsv(text, vlans, reservations) {
     const rows = parseCsv(text);
@@ -192,7 +194,7 @@
     rows.slice(1).forEach((r, i) => {
       const get = (k) => (ci[k] >= 0 ? String(r[ci[k]] || '').trim() : '');
       const vk = byName[get('vlan').toLowerCase()] || byName['#' + (get('vlanId') || get('vlan'))];
-      const draft = { name: get('name'), mac: get('mac'), vlan: vk, ip: get('ip'), host: get('host') || slugHost(get('name')), port: get('port'), notes: get('notes'), status: /^applied$/i.test(get('status')) ? 'applied' : 'planned' };
+      const draft = { name: get('name'), mac: get('mac'), vlan: vk, ip: get('ip'), host: slugHost(get('name')), port: get('port'), notes: get('notes'), status: /^applied$/i.test(get('status')) ? 'applied' : 'planned' };
       if (vk && !draft.ip) draft.ip = nextFreeIp(vlans[vk], working) || '';
       const p = reservationProblems(draft, vlans, working);
       if (Object.keys(p).length) { errors.push(`Row ${i + 2} (${draft.name || 'no name'}): ${Object.values(p).join('; ')}`); return; }

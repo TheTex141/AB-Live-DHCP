@@ -153,6 +153,19 @@ t('a copied row (same ID twice) is treated as a new reservation', () => {
   assert.strictEqual(created.length, 1); assert.strictEqual(created[0][1].name, 'Copy');
 });
 
+t('a hostname typed in the sheet is replaced by one made from the name', () => {
+  const r = run({}, [{ id: '', name: 'Stage Left Cam', mac: '00:00:00:00:03:01', vlan: 'Broadcast', host: 'My Custom Host' }], {});
+  assert.strictEqual(Object.values(r.writes)[0].host, 'stage-left-cam');
+  assert.strictEqual(r.rows[0].host, 'stage-left-cam');
+});
+
+t('renaming in the sheet renames the hostname too', () => {
+  const { rows, snap } = settled({ a: base });
+  rows[0].name = 'Replay PC'; rows[0].edited = 6000;
+  const w = run({ a: base }, rows, snap).writes['dhcp_res/a'];
+  assert.strictEqual(w.host, 'replay-pc');
+});
+
 t('sheet values round trip', () => {
   const rows = settled({ a: base }).rows;
   const back = M.rowsFromValues(M.valuesFromRows(rows));

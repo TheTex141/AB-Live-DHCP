@@ -375,11 +375,11 @@
   }
 
   /* ======================================================================== reservation editor */
-  let edId = null, hostTouched = false, edTried = false;
+  let edId = null, edTried = false;
   const ef = () => $('#ed-form');
   function edValues() {
     const f = ef().elements;
-    return { name: f.name.value, mac: f.mac.value, vlan: f.vlan.value, ip: f.ip.value.trim(), host: f.host.value.trim().toLowerCase(), port: f.port.value, notes: f.notes.value, status: f.applied.checked ? 'applied' : 'planned' };
+    return { name: f.name.value, mac: f.mac.value, vlan: f.vlan.value, ip: f.ip.value.trim(), host: D.slugHost(f.name.value), port: f.port.value, notes: f.notes.value, status: f.applied.checked ? 'applied' : 'planned' };
   }
   function edShowProblems(p) {
     const f = ef();
@@ -393,14 +393,14 @@
   }
   function openEditor(id) {
     if (!vlanList().length) return toast(role === 'head' ? 'Add a VLAN first (VLANs tab)' : 'No VLANs set up yet. Ask the Head Admin.');
-    edId = id || null; edTried = false; hostTouched = !!id;
+    edId = id || null; edTried = false;
     const f = ef().elements, r = id ? res[id] : null;
     f.vlan.innerHTML = vlanList().map(([k, v]) => `<option value="${esc(k)}">${esc(v.name)}: VLAN ${esc(v.vlanId)}, ${esc(v.subnet)}</option>`).join('');
     const vk = r ? r.vlan : (filt.vlan || vlanList()[0][0]);
     f.vlan.value = vk;
     f.name.value = r ? r.name : ''; f.mac.value = r ? r.mac : '';
     f.ip.value = r ? r.ip : (D.nextFreeIp(vlans[vk], res) || '');
-    f.host.value = r ? r.host : ''; f.port.value = r ? (r.port || '') : ''; f.notes.value = r ? (r.notes || '') : '';
+    f.host.value = r ? D.slugHost(r.name) : ''; f.port.value = r ? (r.port || '') : ''; f.notes.value = r ? (r.notes || '') : '';
     f.applied.checked = !!(r && r.status === 'applied');
     $('#ed-title').textContent = r ? `Edit ${r.name}` : 'Add reservation';
     $('#ed-del').hidden = !r;
@@ -563,8 +563,7 @@
   // reservation editor
   const edF = ef();
   edF.addEventListener('submit', saveEditor);
-  edF.elements.name.addEventListener('input', () => { if (!hostTouched) edF.elements.host.value = D.slugHost(edF.elements.name.value); edRefresh(); });
-  edF.elements.host.addEventListener('input', () => { hostTouched = true; edRefresh(); });
+  edF.elements.name.addEventListener('input', () => { edF.elements.host.value = D.slugHost(edF.elements.name.value); edRefresh(); });
   edF.elements.mac.addEventListener('blur', () => { const n = D.normalizeMac(edF.elements.mac.value); if (n) edF.elements.mac.value = n; edRefresh(); });
   edF.elements.vlan.addEventListener('change', () => {
     const vl = vlans[edF.elements.vlan.value], rg = vl && D.vlanRange(vl), ipn = D.ipToInt(edF.elements.ip.value);

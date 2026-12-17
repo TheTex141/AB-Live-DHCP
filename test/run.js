@@ -66,7 +66,10 @@ const t = async (name, fn) => { try { await fn(); passed++; } catch (e) { consol
     assert.deepStrictEqual(p({ ip: '10.70.50.150' }), ['ip']);            // in the DHCP pool
     assert.deepStrictEqual(p({ mac: '00:11:22:33:44:01' }), ['mac']);     // duplicate MAC
     assert.deepStrictEqual(p({ vlan: 'broadcast', ip: '10.70.30.2', host: 'x' }), ['ip']); // duplicate IP
-    assert.deepStrictEqual(p({ vlan: 'broadcast', ip: '10.70.30.9', host: 'vmix-01' }), ['host']); // duplicate host on same VLAN
+    assert.deepStrictEqual(p({ vlan: 'broadcast', ip: '10.70.30.9', name: 'VMIX 01' }), ['name']); // same hostname (vmix-01) on the same VLAN
+    assert.deepStrictEqual(p({ vlan: 'studio', ip: '10.70.10.9', name: 'VMIX 01' }), []);              // fine on another VLAN
+    assert.deepStrictEqual(p({ name: '***' }), ['name']);                                                // no letters or numbers
+    assert.strictEqual(D.clean({ ...ok, host: 'Typed-Something' }).host, 'riedel-antenna-1');           // typed hostnames are ignored
     assert.deepStrictEqual(p({ vlan: 'nope' }), ['vlan']);
     assert.deepStrictEqual(p({ name: '' }), ['name']);
     // editing a reservation doesn't clash with itself

@@ -8,7 +8,7 @@
      - changed in both            -> the newer change wins (the row's "Edited" time vs the site's updatedAt)
      - row deleted in the sheet   -> delete on the site, unless the site changed it since (then the row comes back)
      - deleted on the site        -> the row goes, unless it was edited in the sheet since (then it's re-added)
-     - new row (no ID)            -> new reservation; a blank IP gets the next free address, a blank hostname is made from the name
+     - new row (no ID)            -> new reservation; a blank IP gets the next free address; the hostname is always made from the name
    A row that fails a check stays as typed, with the problem in its Problem column, and is tried again next run. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('../public/dhcp-core.js'));
@@ -23,7 +23,7 @@
     { key: 'mac', title: 'MAC address' },
     { key: 'vlan', title: 'VLAN' },
     { key: 'ip', title: 'IP address' },
-    { key: 'host', title: 'Hostname' },
+    { key: 'host', title: 'Hostname', auto: true }, // always made from the device name
     { key: 'port', title: 'Switch port' },
     { key: 'notes', title: 'Notes' },
     { key: 'fqdn', title: 'Full hostname', auto: true },
@@ -33,8 +33,8 @@
     { key: 'problem', title: 'Problem', auto: true },
     { key: 'edited', title: 'Edited', auto: true }, // set by the sheet's onEdit, hidden
   ];
-  const EDITABLE = ['name', 'mac', 'vlan', 'ip', 'host', 'port', 'notes'];
-  const KEY_FIELDS = ['name', 'mac', 'vlan', 'ip', 'host']; // what UniFi holds: a change sends it back to "planned"
+  const EDITABLE = ['name', 'mac', 'vlan', 'ip', 'port', 'notes'];
+  const KEY_FIELDS = ['name', 'mac', 'vlan', 'ip']; // what UniFi holds: a change sends it back to "planned"
 
   const str = (v) => (v == null ? '' : String(v)).trim();
 
@@ -50,9 +50,9 @@
   const vlanLabel = (key, vlans) => (vlans && vlans[key] ? vlans[key].name : key || '');
 
   /** Editable fields of a site reservation, tidied, as the snapshot compares them. */
-  const fromSite = (r) => ({ name: str(r.name), mac: D.normalizeMac(r.mac) || str(r.mac).toLowerCase(), vlan: str(r.vlan), ip: str(r.ip), host: str(r.host).toLowerCase(), port: str(r.port), notes: str(r.notes) });
+  const fromSite = (r) => ({ name: str(r.name), mac: D.normalizeMac(r.mac) || str(r.mac).toLowerCase(), vlan: str(r.vlan), ip: str(r.ip), port: str(r.port), notes: str(r.notes) });
   /** Editable fields of a sheet row, tidied the same way. vlan is null when it isn't a known VLAN. */
-  const fromRow = (row, vlans) => ({ name: str(row.name), mac: D.normalizeMac(row.mac) || str(row.mac).toLowerCase(), vlan: vlanKeyOf(row.vlan, vlans), ip: str(row.ip), host: str(row.host).toLowerCase(), port: str(row.port), notes: str(row.notes) });
+  const fromRow = (row, vlans) => ({ name: str(row.name), mac: D.normalizeMac(row.mac) || str(row.mac).toLowerCase(), vlan: vlanKeyOf(row.vlan, vlans), ip: str(row.ip), port: str(row.port), notes: str(row.notes) });
   const sig = (f) => EDITABLE.map((k) => (f[k] == null ? '' : f[k])).join('\u241f');
   const blankRow = (row) => EDITABLE.every((k) => !str(row[k]));
 
@@ -110,7 +110,7 @@
       if (f.vlan === null) { problems.set(p.row, `"${str(p.row.vlan)}" isn't a VLAN. Use one of: ${D.sortedVlans(vlans).map(([, v]) => v.name).join(', ')}`); continue; }
       if (!f.vlan) { problems.set(p.row, 'Pick a VLAN'); continue; }
       const others = {}; for (const [k, v] of Object.entries(working)) if (k !== p.id) others[k] = v;
-      if (!f.host && f.name) f.host = D.slugHost(f.name);
+      f.host = D.slugHost(f.name); // the hostname always comes from the name
       if (!f.ip && vlans[f.vlan]) f.ip = D.nextFreeIp(vlans[f.vlan], others) || '';
       const prob = D.reservationProblems(f, vlans, others);
       if (Object.keys(prob).length) { problems.set(p.row, Object.values(prob).join(' · ')); continue; }

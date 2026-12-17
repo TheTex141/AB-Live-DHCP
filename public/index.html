@@ -9,8 +9,8 @@
 <link rel="apple-touch-icon" href="assets/app-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,700;1,800&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/brand.css?v=5">
-<link rel="stylesheet" href="app.css?v=5">
+<link rel="stylesheet" href="assets/brand.css?v=6">
+<link rel="stylesheet" href="app.css?v=6">
 </head>
 <body class="locked">
 <header>
@@ -138,7 +138,7 @@
           <li>In the sheet, a new <b>AB LIVE DHCP</b> menu appears. Choose <b>Connect to dhcp.ablive.tech…</b> and paste the sheet key<span>Google asks you to allow the script to edit the sheet and connect to the site, the first time only.</span></li>
           <li>The status above turns green, and a <b>Reservations</b> tab (plus a <b>VLANs</b> list) appears in the sheet</li>
         </ol>
-        <p class="hint">In the sheet: type a <b>Device name</b>, <b>MAC address</b> and <b>VLAN</b>, and leave IP and Hostname blank to have them filled in. Grey columns are filled in automatically. Problems show in the <b>Problem</b> column. Delete a row to delete the reservation.</p>
+        <p class="hint">In the sheet: type a <b>Device name</b>, <b>MAC address</b> and <b>VLAN</b>, and leave the IP blank to have it filled in. The hostname is made from the name. Grey columns are filled in automatically. Problems show in the <b>Problem</b> column. Delete a row to delete the reservation.</p>
       </div>
     </section>
 
@@ -223,7 +223,7 @@
 <div id="imp" class="gate" hidden>
   <div class="gate-card wide">
     <div class="row between"><h3>Import from CSV</h3><button type="button" class="small" id="imp-close">Close <kbd>Esc</kbd></button></div>
-    <p class="hint" style="margin-top:0">The first row needs column names. <b>Name</b>, <b>MAC</b> and <b>VLAN</b> (its name or ID) are needed. <b>IP</b>, <b>Hostname</b>, <b>Switch port</b>, <b>Status</b> and <b>Notes</b> are optional: a blank IP gets the next free address and a blank hostname is made from the name. A file from <b>Export → Download CSV</b> works as it is.</p>
+    <p class="hint" style="margin-top:0">The first row needs column names. <b>Name</b>, <b>MAC</b> and <b>VLAN</b> (its name or ID) are needed. <b>IP</b>, <b>Switch port</b>, <b>Status</b> and <b>Notes</b> are optional. A blank IP gets the next free address, and the hostname is always made from the name. A file from <b>Export → Download CSV</b> works as it is.</p>
     <div class="row" style="margin-top:14px">
       <label class="btnlike primary-like">Choose CSV file<input type="file" id="i-file" accept=".csv,text/csv" hidden></label>
       <button id="i-template">Download a blank template</button>
@@ -237,11 +237,11 @@
   <form class="gate-card wide" id="ed-form" autocomplete="off" novalidate>
     <div class="row between"><h3 id="ed-title">Add reservation</h3><button type="button" class="small" id="ed-close">Close <kbd>Esc</kbd></button></div>
     <div class="grid two">
-      <label class="f"><span>Device name <span class="info" role="button" tabindex="0" aria-label="About Device name">i<span class="tip" role="tooltip">What the device is, as people will recognise it. It becomes the device name in UniFi and is used to make the hostname.<b>Example:</b> vMix PC 01, Riedel antenna 2, Stage left camera</span></span></span><input name="name" maxlength="60" placeholder="e.g. vMix PC 01"><em data-err="name"></em></label>
+      <label class="f"><span>Device name <span class="info" role="button" tabindex="0" aria-label="About Device name">i<span class="tip" role="tooltip">What the device is, as people will recognise it. It becomes the device name in UniFi, and its hostname is made from it, so each device on a VLAN needs a different name.<b>Example:</b> vMix PC 01, Riedel antenna 2, Stage left camera</span></span></span><input name="name" maxlength="60" placeholder="e.g. vMix PC 01"><em data-err="name"></em></label>
       <label class="f"><span>MAC address <span class="info" role="button" tabindex="0" aria-label="About MAC address">i<span class="tip" role="tooltip">The device&#x27;s hardware address: 12 letters and numbers, usually on a sticker or in its network settings. Any format works (colons, dashes, dots or none).<b>Example:</b> aa:bb:cc:dd:ee:01 or AA-BB-CC-DD-EE-01</span></span></span><input name="mac" placeholder="aa:bb:cc:dd:ee:ff" spellcheck="false"><em data-err="mac"></em></label>
       <label class="f"><span>VLAN <span class="info" role="button" tabindex="0" aria-label="About VLAN">i<span class="tip" role="tooltip">The network the device plugs into. It decides which addresses it can have and what it can reach (Studio, Production, Broadcast, Dante, Comms or Guest).<b>Example:</b> Broadcast for a vMix PC, Dante for a stagebox</span></span></span><select name="vlan"></select><em data-err="vlan"></em></label>
       <label class="f"><span>IP address <span class="info" role="button" tabindex="0" aria-label="About IP address">i<span class="tip" role="tooltip">The fixed address the device always gets. It&#x27;s filled in with the next free one for the VLAN. Change it if you want a particular address, but it must be in the VLAN&#x27;s .2–.99 range.<b>Example:</b> 10.70.30.12 on Broadcast</span></span></span><span class="with-btn"><input name="ip" spellcheck="false"><button type="button" class="small" id="ed-next">Next free</button></span><em data-err="ip"></em></label>
-      <label class="f"><span>Hostname <span class="info" role="button" tabindex="0" aria-label="About Hostname">i<span class="tip" role="tooltip">A short network name, made from the device name. Lower-case letters, numbers and hyphens only. The full name underneath is what you can type instead of the IP.<b>Example:</b> vmix-pc-01 → vmix-pc-01.broadcast.dhcp.ablive.tech</span></span></span><input name="host" spellcheck="false" maxlength="63"><em data-err="host"></em><small class="fq" id="ed-fqdn"></small></label>
+      <label class="f"><span>Hostname <span class="opt">(automatic)</span> <span class="info" role="button" tabindex="0" aria-label="About Hostname">i<span class="tip" role="tooltip">Made automatically from the device name: lower case, with spaces and symbols turned into hyphens. Change the device name to change it. Every device on a VLAN needs a different name. The full name underneath can be typed instead of the IP.<b>Example:</b> "vMix PC 01" → vmix-pc-01 → vmix-pc-01.broadcast.dhcp.ablive.tech</span></span></span><input name="host" class="auto" readonly tabindex="-1" spellcheck="false"><em data-err="host"></em><small class="fq" id="ed-fqdn"></small></label>
       <label class="f"><span>Switch port <span class="opt">(optional)</span> <span class="info" role="button" tabindex="0" aria-label="About Switch port">i<span class="tip" role="tooltip">Optional. Where the device is plugged in, so it can be found in the rack.<b>Example:</b> Pro Max 48 · port 12</span></span></span><input name="port" maxlength="40" placeholder="e.g. Pro Max 48 · port 12"><em data-err="port"></em></label>
       <label class="f span2"><span>Notes <span class="opt">(optional)</span> <span class="info" role="button" tabindex="0" aria-label="About Notes">i<span class="tip" role="tooltip">Optional. Anything useful for whoever looks at this next.<b>Example:</b> Spare, lives in flight case 3</span></span></span><input name="notes" maxlength="300"><em data-err="notes"></em></label>
       <label class="check span2" id="ed-applied-row"><input type="checkbox" name="applied"> Already added in UniFi (Applied)</label>
@@ -279,8 +279,8 @@
 </div>
 
 <div id="toast"></div>
-<script src="config.js?v=5"></script>
-<script src="dhcp-core.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="config.js?v=6"></script>
+<script src="dhcp-core.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

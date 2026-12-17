@@ -199,3 +199,6 @@ label.f > span:first-child { display: inline-flex; align-items: center; gap: 6px
 .grid.two > label:nth-child(even) .info .tip { left: auto; right: -10px; }
 .grid.two > label:nth-child(even) .info .tip::before { left: auto; right: 14px; }
 @media (max-width: 640px) { .info .tip { width: min(290px, 80vw); } }
+
+input.auto { color: var(--muted); background: var(--panel); border-style: dashed; cursor: default; }
+input.auto:focus { box-shadow: none; border-color: var(--line2); }

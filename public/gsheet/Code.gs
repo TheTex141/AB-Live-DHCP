@@ -125,7 +125,9 @@ var DHCP_FIREBASE = {"apiKey":"AIzaSyBIfRxJfpr4t9gziz6XtfeW1hjMf_xwSHo","databas
     const mp = macProblem(r.mac); if (mp) p.mac = mp;
     const vlan = vlans && vlans[r.vlan];
     if (!vlan) p.vlan = 'Pick a VLAN';
-    const hp = hostProblem(r.host); if (hp) p.host = hp;
+    // the hostname always comes from the device name ("vMix PC 01" -> "vmix-pc-01")
+    const host = slugHost(r.name);
+    if (!p.name && !host) p.name = 'Use at least one letter or number in the name (it becomes the hostname)';
     const ipn = ipToInt(r.ip);
     if (ipn == null) p.ip = 'IP address should look like 10.70.10.20';
     else if (vlan) {
@@ -139,7 +141,7 @@ var DHCP_FIREBASE = {"apiKey":"AIzaSyBIfRxJfpr4t9gziz6XtfeW1hjMf_xwSHo","databas
     const mac = normalizeMac(r.mac);
     if (!p.mac && mac) { const d = others.find((o) => normalizeMac(o.mac) === mac); if (d) p.mac = `Already reserved for ${d.name}`; }
     if (!p.ip && ipn != null) { const d = others.find((o) => ipToInt(o.ip) === ipn); if (d) p.ip = `Already used by ${d.name}`; }
-    if (!p.host && r.host && vlan) { const d = others.find((o) => o.vlan === r.vlan && o.host === r.host); if (d) p.host = `${d.name} already uses this name on ${vlan.name}`; }
+    if (!p.name && host && vlan) { const d = others.find((o) => o.vlan === r.vlan && (o.host || slugHost(o.name)) === host); if (d) p.name = `${d.name} already has the hostname ${host} on ${vlan.name}. Give this device a different name`; }
     if (r.port != null && String(r.port).length > 40) p.port = 'Keep the port note to 40 characters';
     if (r.notes != null && String(r.notes).length > 300) p.notes = 'Keep notes to 300 characters';
     return p;
@@ -151,7 +153,7 @@ var DHCP_FIREBASE = {"apiKey":"AIzaSyBIfRxJfpr4t9gziz6XtfeW1hjMf_xwSHo","databas
       mac: normalizeMac(r.mac) || String(r.mac || '').trim(),
       vlan: r.vlan,
       ip: String(r.ip || '').trim(),
-      host: String(r.host || '').trim().toLowerCase(),
+      host: slugHost(r.name), // always made from the name
       port: String(r.port || '').trim(),
       notes: String(r.notes || '').trim(),
       status: r.status === 'applied' ? 'applied' : 'planned',
@@ -182,7 +184,7 @@ var DHCP_FIREBASE = {"apiKey":"AIzaSyBIfRxJfpr4t9gziz6XtfeW1hjMf_xwSHo","databas
     if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
     return rows.filter((r) => r.some((c) => c.trim() !== ''));
   }
-  /** CSV rows -> reservations. Needs Name, MAC and VLAN (name or ID); IP and Hostname are filled in when blank.
+  /** CSV rows -> reservations. Needs Name, MAC and VLAN (name or ID); a blank IP is filled in; the hostname is always made from the name.
       Returns { ok: [reservation], errors: ['Row 3: …'] }. Rows are checked against each other too. */
   function importCsv(text, vlans, reservations) {
     const rows = parseCsv(text);
@@ -196,7 +198,7 @@ var DHCP_FIREBASE = {"apiKey":"AIzaSyBIfRxJfpr4t9gziz6XtfeW1hjMf_xwSHo","databas
     rows.slice(1).forEach((r, i) => {
       const get = (k) => (ci[k] >= 0 ? String(r[ci[k]] || '').trim() : '');
       const vk = byName[get('vlan').toLowerCase()] || byName['#' + (get('vlanId') || get('vlan'))];
-      const draft = { name: get('name'), mac: get('mac'), vlan: vk, ip: get('ip'), host: get('host') || slugHost(get('name')), port: get('port'), notes: get('notes'), status: /^applied$/i.test(get('status')) ? 'applied' : 'planned' };
+      const draft = { name: get('name'), mac: get('mac'), vlan: vk, ip: get('ip'), host: slugHost(get('name')), port: get('port'), notes: get('notes'), status: /^applied$/i.test(get('status')) ? 'applied' : 'planned' };
       if (vk && !draft.ip) draft.ip = nextFreeIp(vlans[vk], working) || '';
       const p = reservationProblems(draft, vlans, working);
       if (Object.keys(p).length) { errors.push(`Row ${i + 2} (${draft.name || 'no name'}): ${Object.values(p).join('; ')}`); return; }
@@ -233,7 +235,7 @@ var DHCP_FIREBASE = {"apiKey":"AIzaSyBIfRxJfpr4t9gziz6XtfeW1hjMf_xwSHo","databas
      - changed in both            -> the newer change wins (the row's "Edited" time vs the site's updatedAt)
      - row deleted in the sheet   -> delete on the site, unless the site changed it since (then the row comes back)
      - deleted on the site        -> the row goes, unless it was edited in the sheet since (then it's re-added)
-     - new row (no ID)            -> new reservation; a blank IP gets the next free address, a blank hostname is made from the name
+     - new row (no ID)            -> new reservation; a blank IP gets the next free address; the hostname is always made from the name
    A row that fails a check stays as typed, with the problem in its Problem column, and is tried again next run. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('../public/dhcp-core.js'));
@@ -248,7 +250,7 @@ var DHCP_FIREBASE = {"apiKey":"AIzaSyBIfRxJfpr4t9gziz6XtfeW1hjMf_xwSHo","databas
     { key: 'mac', title: 'MAC address' },
     { key: 'vlan', title: 'VLAN' },
     { key: 'ip', title: 'IP address' },
-    { key: 'host', title: 'Hostname' },
+    { key: 'host', title: 'Hostname', auto: true }, // always made from the device name
     { key: 'port', title: 'Switch port' },
     { key: 'notes', title: 'Notes' },
     { key: 'fqdn', title: 'Full hostname', auto: true },
@@ -258,8 +260,8 @@ var DHCP_FIREBASE = {"apiKey":"AIzaSyBIfRxJfpr4t9gziz6XtfeW1hjMf_xwSHo","databas
     { key: 'problem', title: 'Problem', auto: true },
     { key: 'edited', title: 'Edited', auto: true }, // set by the sheet's onEdit, hidden
   ];
-  const EDITABLE = ['name', 'mac', 'vlan', 'ip', 'host', 'port', 'notes'];
-  const KEY_FIELDS = ['name', 'mac', 'vlan', 'ip', 'host']; // what UniFi holds: a change sends it back to "planned"
+  const EDITABLE = ['name', 'mac', 'vlan', 'ip', 'port', 'notes'];
+  const KEY_FIELDS = ['name', 'mac', 'vlan', 'ip']; // what UniFi holds: a change sends it back to "planned"
 
   const str = (v) => (v == null ? '' : String(v)).trim();
 
@@ -275,9 +277,9 @@ var DHCP_FIREBASE = {"apiKey":"AIzaSyBIfRxJfpr4t9gziz6XtfeW1hjMf_xwSHo","databas
   const vlanLabel = (key, vlans) => (vlans && vlans[key] ? vlans[key].name : key || '');
 
   /** Editable fields of a site reservation, tidied, as the snapshot compares them. */
-  const fromSite = (r) => ({ name: str(r.name), mac: D.normalizeMac(r.mac) || str(r.mac).toLowerCase(), vlan: str(r.vlan), ip: str(r.ip), host: str(r.host).toLowerCase(), port: str(r.port), notes: str(r.notes) });
+  const fromSite = (r) => ({ name: str(r.name), mac: D.normalizeMac(r.mac) || str(r.mac).toLowerCase(), vlan: str(r.vlan), ip: str(r.ip), port: str(r.port), notes: str(r.notes) });
   /** Editable fields of a sheet row, tidied the same way. vlan is null when it isn't a known VLAN. */
-  const fromRow = (row, vlans) => ({ name: str(row.name), mac: D.normalizeMac(row.mac) || str(row.mac).toLowerCase(), vlan: vlanKeyOf(row.vlan, vlans), ip: str(row.ip), host: str(row.host).toLowerCase(), port: str(row.port), notes: str(row.notes) });
+  const fromRow = (row, vlans) => ({ name: str(row.name), mac: D.normalizeMac(row.mac) || str(row.mac).toLowerCase(), vlan: vlanKeyOf(row.vlan, vlans), ip: str(row.ip), port: str(row.port), notes: str(row.notes) });
   const sig = (f) => EDITABLE.map((k) => (f[k] == null ? '' : f[k])).join('\u241f');
   const blankRow = (row) => EDITABLE.every((k) => !str(row[k]));
 
@@ -335,7 +337,7 @@ var DHCP_FIREBASE = {"apiKey":"AIzaSyBIfRxJfpr4t9gziz6XtfeW1hjMf_xwSHo","databas
       if (f.vlan === null) { problems.set(p.row, `"${str(p.row.vlan)}" isn't a VLAN. Use one of: ${D.sortedVlans(vlans).map(([, v]) => v.name).join(', ')}`); continue; }
       if (!f.vlan) { problems.set(p.row, 'Pick a VLAN'); continue; }
       const others = {}; for (const [k, v] of Object.entries(working)) if (k !== p.id) others[k] = v;
-      if (!f.host && f.name) f.host = D.slugHost(f.name);
+      f.host = D.slugHost(f.name); // the hostname always comes from the name
       if (!f.ip && vlans[f.vlan]) f.ip = D.nextFreeIp(vlans[f.vlan], others) || '';
       const prob = D.reservationProblems(f, vlans, others);
       if (Object.keys(prob).length) { problems.set(p.row, Object.values(prob).join(' · ')); continue; }
@@ -411,7 +413,8 @@ function onEdit(e) {
   var r = e && e.range;
   if (!r || r.getSheet().getName() !== SHEET_NAME || r.getLastRow() < 2) return;
   var editedCol = DHCPMerge.COLS.length; // last column
-  if (r.getColumn() > DHCPMerge.EDITABLE.length + 1) return; // only the editable columns count
+  var lastEditable = 0; DHCPMerge.COLS.forEach(function (c, i) { if (!c.auto) lastEditable = i + 1; });
+  if (r.getColumn() > lastEditable) return; // only the editable columns count
   var first = Math.max(2, r.getRow()), n = r.getLastRow() - first + 1;
   var stamp = []; for (var i = 0; i < n; i++) stamp.push([Date.now()]);
   r.getSheet().getRange(first, editedCol, n, 1).setValues(stamp);

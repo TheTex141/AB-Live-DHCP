@@ -26,7 +26,8 @@ function onEdit(e) {
   var r = e && e.range;
   if (!r || r.getSheet().getName() !== SHEET_NAME || r.getLastRow() < 2) return;
   var editedCol = DHCPMerge.COLS.length; // last column
-  if (r.getColumn() > DHCPMerge.EDITABLE.length + 1) return; // only the editable columns count
+  var lastEditable = 0; DHCPMerge.COLS.forEach(function (c, i) { if (!c.auto) lastEditable = i + 1; });
+  if (r.getColumn() > lastEditable) return; // only the editable columns count
   var first = Math.max(2, r.getRow()), n = r.getLastRow() - first + 1;
   var stamp = []; for (var i = 0; i < n; i++) stamp.push([Date.now()]);
   r.getSheet().getRange(first, editedCol, n, 1).setValues(stamp);

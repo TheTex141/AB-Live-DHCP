@@ -5,7 +5,7 @@ MAC-to-IP reservations for the studio network, in the AB LIVE design, at **dhcp.
 - Every VLAN from the network plan: Management, Studio, Production, Broadcast, Dante, Comms and Guest (all 10.70.x.0/24)
 - Pick a VLAN and it fills in the next free address from that VLAN's reserved range (.2–.99). The rest of each /24 is left for UniFi to hand out automatically
 - Checks everything before saving: MAC format, duplicate MACs or IPs, addresses outside the VLAN or its reserved range, the gateway, and duplicate hostnames
-- Hostnames are made from the device name, with each VLAN's domain (e.g. `vmix-pc-01.broadcast.dhcp.ablive.tech`)
+- Hostnames are always made from the device name (lower case, spaces and symbols become hyphens), with each VLAN's domain, e.g. "vMix PC 01" → `vmix-pc-01.broadcast.dhcp.ablive.tech`. Each device on a VLAN needs a different name
 - **Automatic UniFi sync**: a small sync box (Raspberry Pi or Docker) at the studio puts every reservation onto the Dream Machine as a fixed IP plus local DNS record, and keeps them in step. It's off until the Head Admin switches it on. See [`sync/README.md`](sync/README.md)
 - **Google Sheet** (Head Admin): a two-way sync with one Google Sheet, every minute, run by Apps Script inside the sheet (nothing to host). Rows added, edited or deleted in the sheet become reservations, with the same checks; if both sides change, the newer change wins. Only the Head Admin can see which sheet it is. See [Google Sheet sync](#google-sheet-sync)
 - **Apply in UniFi** shows where each reservation is up to. With sync off, it lists what to add by hand, with click-to-copy MAC, IP and DNS name
@@ -50,7 +50,7 @@ Head Admin → **Google Sheet** tab:
 3. In the sheet: **Extensions → Apps Script**. Replace everything with the script (**Copy the script** on the tab, or `public/gsheet/Code.gs`), then save and reload the sheet.
 4. Choose **AB LIVE DHCP → Connect to dhcp.ablive.tech…**, paste the sheet key, and allow the permissions Google asks for.
 
-The script makes a **Reservations** tab (and a **VLANs** list) and syncs every minute. **AB LIVE DHCP → Sync now** runs it straight away. In the sheet, fill in Device name, MAC address and VLAN (name or ID). IP and Hostname fill themselves in if left blank. Grey columns are automatic, and any problem shows in the **Problem** column. Deleting a row, or clearing all its editable cells, deletes the reservation.
+The script makes a **Reservations** tab (and a **VLANs** list) and syncs every minute. **AB LIVE DHCP → Sync now** runs it straight away. In the sheet, fill in Device name, MAC address and VLAN (name or ID). The IP fills itself in if left blank, and the hostname is always made from the name. Grey columns are automatic, and any problem shows in the **Problem** column. Deleting a row, or clearing all its editable cells, deletes the reservation.
 
 The sheet key can only read the VLANs and reservations and add, edit or delete reservations through the same checks. It can't see or change passwords, VLANs, the sync switch or which sheet is linked. Guests can't see the tab, the link or the sheet's status, and the rules block them reading those too.
 
