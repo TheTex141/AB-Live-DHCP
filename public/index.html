@@ -9,8 +9,8 @@
 <link rel="apple-touch-icon" href="assets/app-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,700;1,800&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/brand.css?v=2">
-<link rel="stylesheet" href="app.css?v=2">
+<link rel="stylesheet" href="assets/brand.css?v=3">
+<link rel="stylesheet" href="app.css?v=3">
 </head>
 <body class="locked">
 <header>
@@ -32,8 +32,7 @@
 <div class="wrap">
   <nav id="tabs">
     <button data-tab="res" class="on">Reservations</button>
-    <button data-tab="unifi">Apply in UniFi</button>
-    <button data-tab="io">Import &amp; export</button>
+    <button data-tab="unifi" data-head hidden>Apply in UniFi</button>
     <button data-tab="sync" data-head hidden>UniFi sync</button>
     <button data-tab="vlans" data-head hidden>VLANs</button>
     <button data-tab="settings" data-head hidden>Passwords</button>
@@ -42,7 +41,7 @@
   <main>
     <!-- ================= RESERVATIONS ================= -->
     <section id="tab-res" class="tab on">
-      <div class="row between"><h2>Reservations</h2><button class="primary big" id="add-btn">+ Add reservation</button></div>
+      <div class="row between"><h2>Reservations</h2><div class="row head-actions"><button class="big" id="imp-btn">Import</button><button class="big" id="exp-btn">Export</button><button class="primary big" id="add-btn">+ Add reservation</button></div></div>
       <p class="lead">Fixed IP addresses for devices, by MAC address. Each VLAN keeps .2–.99 for reservations; the rest of the range is handed out automatically.</p>
       <div class="vlan-cards" id="vlan-cards"></div>
       <div class="card">
@@ -70,31 +69,6 @@
         </ol>
       </div>
       <div class="card"><div id="unifi-list"></div></div>
-    </section>
-
-    <!-- ================= IMPORT / EXPORT ================= -->
-    <section id="tab-io" class="tab">
-      <h2>Import &amp; export</h2>
-      <p class="lead">Download every reservation as a spreadsheet (CSV) or JSON, or add many devices at once from a CSV.</p>
-      <div class="card">
-        <h3>Export</h3>
-        <div class="row">
-          <select id="x-vlan"><option value="">All VLANs</option></select>
-          <button id="x-csv">Download CSV</button>
-          <button id="x-json">Download JSON</button>
-          <button id="x-dns">Download DNS list</button>
-        </div>
-        <p class="hint">The DNS list is one <code>IP&nbsp;FQDN</code> line per device, ready for a hosts file.</p>
-      </div>
-      <div class="card">
-        <h3>Import from CSV</h3>
-        <p class="hint" style="margin-top:0">The first row needs column names. <b>Name</b>, <b>MAC</b> and <b>VLAN</b> (its name or ID) are needed. <b>IP</b>, <b>Hostname</b>, <b>Switch port</b>, <b>Status</b> and <b>Notes</b> are optional: a blank IP gets the next free address and a blank hostname is made from the name. A file from <b>Download CSV</b> works as it is.</p>
-        <div class="row">
-          <label class="btnlike">Choose CSV file<input type="file" id="i-file" accept=".csv,text/csv" hidden></label>
-          <button id="i-template">Download a blank template</button>
-        </div>
-        <div id="i-result"></div>
-      </div>
     </section>
 
     <!-- ================= UNIFI SYNC (Head Admin) ================= -->
@@ -194,6 +168,33 @@
   </div>
 </div>
 
+<!-- ================= export ================= -->
+<div id="exp" class="gate" hidden>
+  <div class="gate-card wide">
+    <div class="row between"><h3>Export</h3><button type="button" class="small" id="exp-close">Close <kbd>Esc</kbd></button></div>
+    <p class="hint" style="margin-top:0">Download the reservations as a spreadsheet (CSV), JSON, or a DNS list (one <code>IP&nbsp;FQDN</code> line per device, ready for a hosts file).</p>
+    <label class="f" style="margin:14px 0">VLAN<select id="x-vlan"><option value="">All VLANs</option></select></label>
+    <div class="row">
+      <button class="primary" id="x-csv">Download CSV</button>
+      <button id="x-json">Download JSON</button>
+      <button id="x-dns">Download DNS list</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= import ================= -->
+<div id="imp" class="gate" hidden>
+  <div class="gate-card wide">
+    <div class="row between"><h3>Import from CSV</h3><button type="button" class="small" id="imp-close">Close <kbd>Esc</kbd></button></div>
+    <p class="hint" style="margin-top:0">The first row needs column names. <b>Name</b>, <b>MAC</b> and <b>VLAN</b> (its name or ID) are needed. <b>IP</b>, <b>Hostname</b>, <b>Switch port</b>, <b>Status</b> and <b>Notes</b> are optional: a blank IP gets the next free address and a blank hostname is made from the name. A file from <b>Export → Download CSV</b> works as it is.</p>
+    <div class="row" style="margin-top:14px">
+      <label class="btnlike primary-like">Choose CSV file<input type="file" id="i-file" accept=".csv,text/csv" hidden></label>
+      <button id="i-template">Download a blank template</button>
+    </div>
+    <div id="i-result"></div>
+  </div>
+</div>
+
 <!-- ================= reservation editor ================= -->
 <div id="ed" class="gate" hidden>
   <form class="gate-card wide" id="ed-form" autocomplete="off" novalidate>
@@ -240,8 +241,8 @@
 </div>
 
 <div id="toast"></div>
-<script src="config.js?v=2"></script>
-<script src="dhcp-core.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="config.js?v=3"></script>
+<script src="dhcp-core.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

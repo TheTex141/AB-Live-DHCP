@@ -8,7 +8,7 @@ MAC-to-IP reservations for the studio network, in the AB LIVE design, at **dhcp.
 - Hostnames are made from the device name, with each VLAN's domain (e.g. `vmix-pc-01.broadcast.dhcp.ablive.tech`)
 - **Automatic UniFi sync**: a small sync box (Raspberry Pi or Docker) at the studio puts every reservation onto the Dream Machine as a fixed IP plus local DNS record, and keeps them in step. It's off until the Head Admin switches it on. See [`sync/README.md`](sync/README.md)
 - **Apply in UniFi** shows where each reservation is up to. With sync off, it lists what to add by hand, with click-to-copy MAC, IP and DNS name
-- Import from CSV, export as CSV, JSON or a hosts-style DNS list
+- **Import** and **Export** buttons beside **+ Add reservation**: import from CSV, export as CSV, JSON or a hosts-style DNS list
 - Everyone with it open stays in sync
 
 ## Passwords, not accounts
@@ -17,8 +17,8 @@ There are no user accounts or usernames, just two passwords:
 
 | Password | Can |
 |---|---|
-| **Guest** | View, add, edit and delete reservations, import and export |
-| **Head Admin** | All of that, plus edit the VLANs, change both passwords (**Passwords** tab) and run UniFi sync (**UniFi sync** tab) |
+| **Guest** | The reservations page only (no sidebar): view, add, edit and delete reservations, import and export |
+| **Head Admin** | All of that, plus a sidebar with **Apply in UniFi**, edit the VLANs, change both passwords (**Passwords** tab) and run UniFi sync (**UniFi sync** tab) |
 
 The sync box has a third credential, a **sync key** made on the UniFi sync tab. It can only read the reservations and report back on them.
 

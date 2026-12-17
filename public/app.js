@@ -175,7 +175,8 @@
     $('#acct').hidden = false;
     $('#acct-role').textContent = ROLE_NAMES[r];
     $$('[data-head]').forEach((el) => { el.hidden = r !== 'head'; });
-    if (r !== 'head' && ['vlans', 'settings', 'sync'].includes(currentTab)) showTab('res');
+    document.body.classList.toggle('guest', r !== 'head');
+    if (r !== 'head' && currentTab !== 'res') showTab('res');
     disconnect();
     const lost = () => { if (!role) return; disconnect(); role = null; $('#acct').hidden = true; closeDialogs(); gate('signin', 'The password has changed, or you were signed out. Enter the password again.'); };
     unsubs.push(B.watch('dhcp_vlans', (v) => { vlans = v || {}; renderAll(); }, lost));
@@ -486,7 +487,7 @@
   }
 
   /* ======================================================================== events */
-  function closeDialogs() { $('#ed').hidden = true; $('#ved').hidden = true; }
+  function closeDialogs() { for (const id of ['#ed', '#ved', '#exp', '#imp']) $(id).hidden = true; }
   async function copy(text) { try { await navigator.clipboard.writeText(text); toast(`Copied ${text}`); } catch { toast(text); } }
 
   $('#si-form').addEventListener('submit', unlock);
@@ -495,6 +496,11 @@
   $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); });
 
   $('#add-btn').addEventListener('click', () => openEditor());
+  $('#exp-btn').addEventListener('click', () => { $('#x-vlan').value = filt.vlan || ''; $('#exp').hidden = false; });
+  $('#imp-btn').addEventListener('click', () => { if (!vlanList().length) return toast('No VLANs set up yet'); $('#i-result').innerHTML = ''; pendingImport = null; $('#imp').hidden = false; });
+  $('#exp-close').addEventListener('click', () => { $('#exp').hidden = true; });
+  $('#imp-close').addEventListener('click', () => { $('#imp').hidden = true; });
+  for (const id of ['#exp', '#imp']) $(id).addEventListener('click', (e) => { if (e.target.id === id.slice(1)) $(id).hidden = true; }); // click outside closes
   $('#q').addEventListener('input', (e) => { filt.q = e.target.value.trim(); renderTable(); });
   $('#f-vlan').addEventListener('change', (e) => { filt.vlan = e.target.value; renderCards(); renderTable(); });
   $('#f-status').addEventListener('change', (e) => { filt.status = e.target.value; renderTable(); });

@@ -177,3 +177,12 @@ body.locked header, body.locked .wrap { filter: blur(6px); pointer-events: none;
 .keybox { margin-top: 12px; padding: 12px; border: 1px solid rgba(242, 169, 59, .4); background: rgba(242, 169, 59, .06); border-radius: 6px; }
 .keybox p { margin: 0 0 8px; }
 .keybox input { font: 500 13px var(--mono); }
+
+/* ---------- guests: just the reservations page, no sidebar */
+body.guest nav { display: none; }
+body.guest .wrap { grid-template-columns: minmax(0, 1fr); }
+body.guest .tab { margin: 0 auto; }
+.head-actions { gap: 8px; }
+.btnlike.primary-like { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btnlike.primary-like:hover { filter: brightness(1.1); background: var(--accent); }
+@media (max-width: 640px) { .head-actions { width: 100%; } .head-actions .big { flex: 1; justify-content: center; padding: 11px 8px 10px; font-size: 13px; } }
