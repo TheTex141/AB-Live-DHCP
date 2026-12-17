@@ -10,9 +10,10 @@ var DHCP_FIREBASE = {"apiKey":"AIzaSyBIfRxJfpr4t9gziz6XtfeW1hjMf_xwSHo","databas
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  /** The studio network plan (AB LIVE network rebuild plan, Dec 2026). Head Admin can edit these on the VLANs tab. */
+  /** The studio network plan (AB LIVE network rebuild plan, Dec 2026). Head Admin can edit these on the VLANs tab.
+      headOnly: guests can't see or pick this VLAN (enforced by the database rules too). */
   const DEFAULT_VLANS = {
-    mgmt:       { order: 1, name: 'Management', vlanId: 1,  subnet: '10.70.1.0/24',  gateway: '10.70.1.1',  reservedFrom: '10.70.1.2',  reservedTo: '10.70.1.99',  domain: 'mgmt.dhcp.ablive.tech',       colour: '#2BD96B' },
+    mgmt:       { order: 1, name: 'Management', vlanId: 1,  subnet: '10.70.1.0/24',  gateway: '10.70.1.1',  reservedFrom: '10.70.1.2',  reservedTo: '10.70.1.99',  domain: 'mgmt.dhcp.ablive.tech',       colour: '#2BD96B', headOnly: true },
     studio:     { order: 2, name: 'Studio',     vlanId: 10, subnet: '10.70.10.0/24', gateway: '10.70.10.1', reservedFrom: '10.70.10.2', reservedTo: '10.70.10.99', domain: 'studio.dhcp.ablive.tech',     colour: '#2F7BFF' },
     production: { order: 3, name: 'Production', vlanId: 20, subnet: '10.70.20.0/24', gateway: '10.70.20.1', reservedFrom: '10.70.20.2', reservedTo: '10.70.20.99', domain: 'production.dhcp.ablive.tech', colour: '#FF8A00' },
     broadcast:  { order: 4, name: 'Broadcast',  vlanId: 30, subnet: '10.70.30.0/24', gateway: '10.70.30.1', reservedFrom: '10.70.30.2', reservedTo: '10.70.30.99', domain: 'broadcast.dhcp.ablive.tech',  colour: '#FF2D2D' },
@@ -95,6 +96,8 @@ var DHCP_FIREBASE = {"apiKey":"AIzaSyBIfRxJfpr4t9gziz6XtfeW1hjMf_xwSHo","databas
     if (!net || a == null || b == null || a > b) return null;
     return { net, from: a, to: b, gw, size: b - a + 1 - (gw != null && gw >= a && gw <= b ? 1 : 0) };
   }
+  /** The VLANs a role may use: guests don't get headOnly ones. */
+  const vlansFor = (vlans, role) => { if (role === 'head') return vlans || {}; const o = {}; for (const [k, v] of Object.entries(vlans || {})) if (!v.headOnly) o[k] = v; return o; };
   const sortedVlans = (vlans) => Object.entries(vlans || {}).sort((x, y) => (x[1].order || 99) - (y[1].order || 99) || x[1].vlanId - y[1].vlanId);
 
   // ---------- reservations
@@ -216,7 +219,7 @@ var DHCP_FIREBASE = {"apiKey":"AIzaSyBIfRxJfpr4t9gziz6XtfeW1hjMf_xwSHo","databas
     return null;
   }
 
-  return { DEFAULT_VLANS, ipToInt, intToIp, parseCidr, inSubnet, normalizeMac, macProblem, slugHost, hostProblem, fqdn, vlanProblems, vlanRange, sortedVlans, list, nextFreeIp, usage, reservationProblems, clean, toCsv, parseCsv, importCsv, byVlanThenIp, hashPassword, passwordProblem, CSV_COLS };
+  return { DEFAULT_VLANS, vlansFor, ipToInt, intToIp, parseCidr, inSubnet, normalizeMac, macProblem, slugHost, hostProblem, fqdn, vlanProblems, vlanRange, sortedVlans, list, nextFreeIp, usage, reservationProblems, clean, toCsv, parseCsv, importCsv, byVlanThenIp, hashPassword, passwordProblem, CSV_COLS };
 });
 
 /* ---------- merge.js ---------- */

@@ -182,7 +182,11 @@
     if (r !== 'head' && currentTab !== 'res') showTab('res');
     disconnect();
     const lost = () => { if (!role) return; disconnect(); role = null; $('#acct').hidden = true; closeDialogs(); gate('signin', 'The password has changed, or you were signed out. Enter the password again.'); };
-    unsubs.push(B.watch('dhcp_vlans', (v) => { vlans = v || {}; renderAll(); }, lost));
+    unsubs.push(B.watch('dhcp_vlans', (v) => {
+      vlans = v || {}; renderAll();
+      // VLANs saved before "Head Admin only" existed: mark Management (VLAN 1) as Head Admin only, once
+      if (r === 'head' && vlans.mgmt && vlans.mgmt.headOnly === undefined) B.set('dhcp_vlans/mgmt/headOnly', true).catch(() => {});
+    }, lost));
     unsubs.push(B.watch('dhcp_res', (v) => { res = v || {}; renderAll(); }, lost));
     unsubs.push(B.watch('dhcp_sync/config', (v) => { syncCfg = v || {}; renderAll(); }, () => {}));
     unsubs.push(B.watch('dhcp_sync/status', (v) => { syncStatus = v; renderAll(); }, () => {}));
@@ -206,10 +210,12 @@
   }
 
   /* ======================================================================== render */
-  const vlanList = () => D.sortedVlans(vlans);
+  /** VLANs this person can see and use (guests don't get Head-Admin-only ones such as Management). */
+  const myVlans = () => D.vlansFor(vlans, role);
+  const vlanList = () => D.sortedVlans(myVlans());
   const vstyle = (v) => `--c:${esc((v && v.colour) || '#8A8D93')}`;
   const vtag = (key) => { const v = vlans[key]; return v ? `<span class="vtag" style="${vstyle(v)}">${esc(v.name)} <small>${esc(v.vlanId)}</small></span>` : `<span class="vtag" style="--c:#555">${esc(key)} <small>missing</small></span>`; };
-  const resList = () => D.list(res).sort(D.byVlanThenIp(vlans));
+  const resList = () => D.list(res).filter((r) => role === 'head' || myVlans()[r.vlan]).sort(D.byVlanThenIp(vlans));
   const problemsOf = (r) => D.reservationProblems(r, vlans, res, r.id);
 
   function renderAll() { fillVlanSelects(); renderCards(); renderTable(); renderUnifi(); renderVlanTable(); renderSettings(); renderSync(); }
@@ -357,7 +363,7 @@
     if (!list.length) { $('#vlan-table').innerHTML = '<div class="empty">No VLANs. Press <b>+ Add VLAN</b>.</div>'; return; }
     $('#vlan-table').innerHTML = `<table><thead><tr><th>Network</th><th>Subnet</th><th>Gateway</th><th>Reserved range</th><th>Domain</th><th>Reserved</th><th></th></tr></thead><tbody>${list.map(([k, v]) => {
       const u = D.usage(k, v, res), bad = Object.keys(D.vlanProblems(v)).length;
-      return `<tr data-vlan="${esc(k)}"><td>${vtag(k)}${bad ? '<span class="warnrow">⚠ Settings need fixing</span>' : ''}</td><td class="mono">${esc(v.subnet)}</td><td class="mono">${esc(v.gateway)}</td>
+      return `<tr data-vlan="${esc(k)}"><td>${vtag(k)}${v.headOnly ? '<span class="syncnote">Head Admin only</span>' : ''}${bad ? '<span class="warnrow">⚠ Settings need fixing</span>' : ''}</td><td class="mono">${esc(v.subnet)}</td><td class="mono">${esc(v.gateway)}</td>
         <td class="mono">${esc(v.reservedFrom)} – ${esc(String(v.reservedTo).split('.').pop())}</td><td class="mono">${esc(v.domain || '—')}</td><td class="mono">${u.used} / ${u.size}</td>
         <td class="act"><button class="small" data-vedit>Edit</button></td></tr>`;
     }).join('')}</tbody></table>`;
@@ -443,6 +449,7 @@
     const f = vf().elements, v = key ? vlans[key] : { name: '', vlanId: '', subnet: '', gateway: '', reservedFrom: '', reservedTo: '', domain: '', colour: '#4C8DFF' };
     for (const n of ['name', 'vlanId', 'subnet', 'gateway', 'reservedFrom', 'reservedTo', 'domain']) f[n].value = v[n] == null ? '' : v[n];
     f.colour.value = v.colour || '#4C8DFF'; f.colourHex.value = (v.colour || '#4C8DFF').toUpperCase();
+    f.headOnly.checked = !!v.headOnly;
     $('#ved-title').textContent = key ? `Edit ${v.name}` : 'Add VLAN';
     const used = key ? D.list(res).filter((r) => r.vlan === key).length : 0;
     $('#ved-del').hidden = !key; $('#ved-del').disabled = used > 0; $('#ved-del').title = used ? `${used} reservation(s) use this VLAN. Move or delete them first.` : '';
@@ -453,7 +460,7 @@
   async function saveVlan(e) {
     e.preventDefault();
     const f = vf().elements;
-    const v = { name: f.name.value.trim(), vlanId: Number(f.vlanId.value), subnet: f.subnet.value.trim(), gateway: f.gateway.value.trim(), reservedFrom: f.reservedFrom.value.trim(), reservedTo: f.reservedTo.value.trim(), domain: f.domain.value.trim().toLowerCase(), colour: f.colourHex.value.trim().toUpperCase() };
+    const v = { name: f.name.value.trim(), vlanId: Number(f.vlanId.value), subnet: f.subnet.value.trim(), gateway: f.gateway.value.trim(), reservedFrom: f.reservedFrom.value.trim(), reservedTo: f.reservedTo.value.trim(), domain: f.domain.value.trim().toLowerCase(), colour: f.colourHex.value.trim().toUpperCase(), headOnly: f.headOnly.checked };
     const p = D.vlanProblems(v);
     const key = vedKey || D.slugHost(v.name).slice(0, 24) || 'vlan';
     if (!vedKey && vlans[key]) p.name = 'There\'s already a VLAN with that name';
@@ -501,7 +508,7 @@
     pendingImport = null;
     if (!file) return;
     if (file.size > 2e6) { box.innerHTML = '<div class="imp"><ul><li>That file is too big (over 2 MB)</li></ul></div>'; return; }
-    const r = D.importCsv(await file.text(), vlans, res);
+    const r = D.importCsv(await file.text(), myVlans(), res);
     pendingImport = r.ok;
     box.innerHTML = `<div class="imp">${r.ok.length ? `<div class="notice">${r.ok.length} reservation${r.ok.length === 1 ? '' : 's'} ready to add. <button class="primary small" id="i-go">Add ${r.ok.length}</button> <button class="small" id="i-cancel">Cancel</button></div>` : ''}
       ${r.errors.length ? `<p class="hint"><b>${r.errors.length} row${r.errors.length === 1 ? '' : 's'} skipped:</b></p><ul>${r.errors.slice(0, 50).map((e) => `<li>${esc(e)}</li>`).join('')}${r.errors.length > 50 ? `<li>…and ${r.errors.length - 50} more</li>` : ''}</ul>` : ''}</div>`;
@@ -542,6 +549,9 @@
     const cp = e.target.closest('[data-copy]'); if (cp) return copy(cp.dataset.copy);
     const row = e.target.closest('tr[data-id]');
     if (row && e.target.closest('[data-edit]')) return openEditor(row.dataset.id);
+    const inf = e.target.closest('.info');
+    if (inf) { e.preventDefault(); e.stopPropagation(); const was = inf.classList.contains('open'); $$('.info.open').forEach((x) => x.classList.remove('open')); inf.classList.toggle('open', !was); return; }
+    if (!e.target.closest('.tip')) $$('.info.open').forEach((x) => x.classList.remove('open'));
     if (row && e.target.closest('[data-toggle]')) { if (syncCfg.enabled) return toast('UniFi sync is on, so the sync box sets this'); return toggleApplied(row.dataset.id, res[row.dataset.id].status !== 'applied'); }
     const vr = e.target.closest('tr[data-vlan]');
     if (vr && e.target.closest('[data-vedit]')) return openVlan(vr.dataset.vlan);
@@ -633,7 +643,11 @@
   $('#i-template').addEventListener('click', () => download('ablive-dhcp-template.csv', '\uFEFFName,MAC,VLAN,IP,Hostname,Switch port,Notes\r\nvMix PC 01,aa:bb:cc:dd:ee:01,Broadcast,,,,\r\n', 'text/csv'));
   $('#i-file').addEventListener('change', (e) => importFile(e.target.files[0]));
 
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDialogs(); });
+  document.addEventListener('keydown', (e) => {
+    const inf = e.target.closest && e.target.closest('.info');
+    if (inf && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); inf.classList.toggle('open'); return; }
+    if (e.key === 'Escape') { if ($$('.info.open').length) { $$('.info.open').forEach((x) => x.classList.remove('open')); return; } closeDialogs(); }
+  });
 
   start();
 })();

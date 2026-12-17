@@ -186,3 +186,16 @@ body.guest .tab { margin: 0 auto; }
 .btnlike.primary-like { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btnlike.primary-like:hover { filter: brightness(1.1); background: var(--accent); }
 @media (max-width: 640px) { .head-actions { width: 100%; } .head-actions .big { flex: 1; justify-content: center; padding: 11px 8px 10px; font-size: 13px; } }
+
+/* ---------- (i) help in the reservation form */
+label.f > span:first-child { display: inline-flex; align-items: center; gap: 6px; position: relative; }
+.info { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--line3); color: var(--muted); font: italic 700 10px/1 Georgia, serif; text-transform: none; letter-spacing: 0; cursor: help; position: relative; flex: none; }
+.info:hover, .info:focus-visible, .info.open { color: #fff; border-color: var(--info); background: rgba(76, 141, 255, .18); outline: none; }
+.info .tip { display: none; position: absolute; top: calc(100% + 8px); left: -10px; z-index: 60; width: 290px; padding: 10px 12px; border-radius: 8px; background: #1b2130; border: 1px solid var(--line3); box-shadow: 0 14px 34px rgba(0, 0, 0, .55);
+  font: 400 13px/1.45 var(--body); font-style: normal; color: var(--text2); white-space: normal; cursor: default; }
+.info .tip b { display: block; margin-top: 6px; color: #fff; font-weight: 600; }
+.info .tip::before { content: ''; position: absolute; top: -6px; left: 14px; width: 10px; height: 10px; background: #1b2130; border-left: 1px solid var(--line3); border-top: 1px solid var(--line3); transform: rotate(45deg); }
+.info:hover .tip, .info:focus-visible .tip, .info.open .tip { display: block; }
+.grid.two > label:nth-child(even) .info .tip { left: auto; right: -10px; }
+.grid.two > label:nth-child(even) .info .tip::before { left: auto; right: 14px; }
+@media (max-width: 640px) { .info .tip { width: min(290px, 80vw); } }
