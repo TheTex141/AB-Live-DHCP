@@ -79,3 +79,6 @@ npm start       # serves public/ on http://localhost:8080 (demo mode unless conf
 ```
 
 `dhcp-core.js` has all the checks and IP maths with no browser or Firebase code, so `test/run.js` covers it directly.
+
+## Updates
+The site updates whenever `main` is published. A page that's already open checks every 5 minutes and offers **Refresh** when there's a new version. It never reloads by itself.
